@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg17-bookworm@sha256:feb68f4f15446397d8cac7f4fe48fe4586de83160d1fc48b46283312d1a33966
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-datafinder_phase1}
+      POSTGRES_USER: ${POSTGRES_USER:-datafinder}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dummy}
+    ports:
+      - "127.0.0.1:${DATAFINDER_POSTGRES_PORT:-55441}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - phase1_pg:/var/lib/postgresql/data
+  prepare:
+    profiles: [stack]
+    build:
+      context: .
+      dockerfile: containers/api.Dockerfile
+    image: datafinder-api:phase4a
+    environment:
+      DATAFINDER_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-datafinder}:${POSTGRES_PASSWORD:-local_dummy}@postgres:5432/${POSTGRES_DB:-datafinder_phase1}
+    command: ["python", "-m", "datafinder.startup", "${DATAFINDER_STACK_MODE:-fixture}"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api:
+    profiles: [stack]
+    image: datafinder-api:phase4a
+    build:
+      context: .
+      dockerfile: containers/api.Dockerfile
+    environment:
+      DATAFINDER_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-datafinder}:${POSTGRES_PASSWORD:-local_dummy}@postgres:5432/${POSTGRES_DB:-datafinder_phase1}
+      DATAFINDER_STACK_MODE: ${DATAFINDER_STACK_MODE:-fixture}
+    command:
+      - sh
+      - -ec
+      - |
+        app=datafinder.api:app
+        if [ "$$DATAFINDER_STACK_MODE" = fixture ]; then app=tests.experimental_app:app; fi
+        exec python -m uvicorn "$$app" --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:${DATAFINDER_API_PORT:-8945}:8000"
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 3s
+      timeout: 4s
+      retries: 15
+  frontend:
+    profiles: [stack]
+    build: ./frontend
+    image: datafinder-web:phase4a
+    environment:
+      DATAFINDER_API_ORIGIN: http://api:8000
+    ports:
+      - "127.0.0.1:${DATAFINDER_WEB_PORT:-3450}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health',{signal:AbortSignal.timeout(2000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 4s
+      retries: 15
+volumes:
+  phase1_pg:

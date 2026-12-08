@@ -1,0 +1,67 @@
+name: DataFinder fixture checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg17-bookworm@sha256:feb68f4f15446397d8cac7f4fe48fe4586de83160d1fc48b46283312d1a33966
+        env:
+          POSTGRES_USER: datafinder
+          POSTGRES_PASSWORD: local_dummy
+          POSTGRES_DB: datafinder_phase1_test
+        ports:
+          - 55441:5432
+        options: >-
+          --health-cmd "pg_isready -U datafinder -d datafinder_phase1_test"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    env:
+      DATAFINDER_TEST_DATABASE_URL: postgresql+psycopg://datafinder:local_dummy@127.0.0.1:55441/datafinder_phase1_test
+      DATAFINDER_DATABASE_URL: postgresql+psycopg://datafinder:local_dummy@127.0.0.1:55441/datafinder_ci_browser_test
+      DATAFINDER_API_ORIGIN: http://127.0.0.1:8000
+      NEXT_TELEMETRY_DISABLED: "1"
+      DATAFINDER_EXPERIMENTAL_SMOKE: "1"
+      DATAFINDER_PROFILE_SMOKE: "1"
+      DATAFINDER_WORKSPACE_SMOKE: "1"
+      DATAFINDER_STATS_SMOKE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --locked --python 3.12
+      - run: uv run --offline --no-sync python -m pytest -q
+      - run: npm ci --prefix frontend
+      - run: npm run --prefix frontend lint
+      - run: npm run --prefix frontend typecheck
+      - run: npm run --prefix frontend build
+      - name: Install fixture browser
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run browser fixture
+        run: |
+          set -e
+          uv run --offline --no-sync python -c 'import os; from datafinder.schema import engine_for; engine = engine_for(os.environ["DATAFINDER_TEST_DATABASE_URL"]); connection = engine.connect().execution_options(isolation_level="AUTOCOMMIT"); connection.exec_driver_sql("CREATE DATABASE datafinder_ci_browser_test"); connection.close(); engine.dispose()'
+          uv run --offline --no-sync alembic upgrade head
+          uv run --offline --no-sync python -m tests.catalog_fixture
+          uv run --offline --no-sync python -m tests.profile_fixture attach
+          uv run --offline --no-sync python -c 'from datafinder.embeddings import build; from datafinder.schema import engine_for; from tests.fake_encoder import FixtureEncoder; build(engine_for(), FixtureEncoder())'
+          uv run --offline --no-sync uvicorn tests.experimental_app:app --host 127.0.0.1 --port 8000 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:8000/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/health
+          npm run --prefix frontend test:browser

@@ -1,0 +1,241 @@
+{
+  "version": "2b-development-v1",
+  "description": "Development and operational regression workload. Includes the exact pilot controls and new intents. Operational controls are not relevance labels.",
+  "queries": [
+    {
+      "id": "climate",
+      "kind": "topic",
+      "params": {
+        "q": "climate"
+      },
+      "group": "climate-impacts",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "tourist-flow",
+      "kind": "topic",
+      "params": {
+        "q": "tourist flow"
+      },
+      "group": "mobility-tourism",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "energy-storage",
+      "kind": "topic",
+      "params": {
+        "q": "energy storage"
+      },
+      "group": "energy-storage",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "meta-analysis",
+      "kind": "topic",
+      "params": {
+        "q": "meta-analysis"
+      },
+      "group": "statistical-synthesis",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "precipitation",
+      "kind": "topic",
+      "params": {
+        "q": "precipitation"
+      },
+      "group": "precipitation",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "robotic",
+      "kind": "topic",
+      "params": {
+        "q": "robotic"
+      },
+      "group": "robotic-control",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "zenodo-id",
+      "kind": "identifier",
+      "params": {
+        "q": "24890974"
+      },
+      "expected_id": [
+        "zenodo",
+        "24890974"
+      ],
+      "group": "robotic-control",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "figshare-doi",
+      "kind": "identifier",
+      "params": {
+        "q": "https://doi.org/10.6084/m9.figshare.33459775.v2"
+      },
+      "expected_id": [
+        "figshare",
+        "33459775"
+      ],
+      "group": "mobility-tourism",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "figshare-climate",
+      "kind": "constraints",
+      "params": {
+        "q": "climate",
+        "source": [
+          "figshare"
+        ],
+        "access": [
+          "open"
+        ]
+      },
+      "group": "climate-impacts",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "figshare-csv",
+      "kind": "constraints",
+      "params": {
+        "source": [
+          "figshare"
+        ],
+        "format": [
+          "text/csv"
+        ],
+        "max_bytes": 10000000,
+        "sort": "size_asc"
+      },
+      "group": "format-size-csv",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "figshare-license-strict",
+      "kind": "constraints",
+      "params": {
+        "source": [
+          "figshare"
+        ],
+        "license": [
+          "CC-BY-4.0"
+        ],
+        "q": "33459775"
+      },
+      "expected_empty": true,
+      "group": "mobility-tourism",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "figshare-license-permissive",
+      "kind": "constraints",
+      "params": {
+        "source": [
+          "figshare"
+        ],
+        "license": [
+          "CC-BY-4.0"
+        ],
+        "include_unknown": [
+          "license"
+        ],
+        "q": "33459775"
+      },
+      "group": "mobility-tourism",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "browse-title",
+      "kind": "browse",
+      "params": {
+        "sort": "title"
+      },
+      "group": "browse-general",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "invented-token",
+      "kind": "no-match",
+      "params": {
+        "q": "qzxvlexicalfixtureprobe"
+      },
+      "expected_empty_lexical": true,
+      "group": "lexical-nohit",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "unlisted-id",
+      "kind": "no-match",
+      "params": {
+        "q": "99999999999999999999"
+      },
+      "expected_empty": true,
+      "group": "identifier-nohit",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "stopwords",
+      "kind": "control",
+      "params": {
+        "q": "and the"
+      },
+      "group": "stopword-control",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "power-supply",
+      "kind": "paraphrase",
+      "params": {
+        "q": "ways to store power for later use"
+      },
+      "group": "energy-storage",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "rainfall-grids",
+      "kind": "paraphrase",
+      "params": {
+        "q": "daily maps showing how much rain fell"
+      },
+      "group": "precipitation",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "geothermal-boreholes",
+      "kind": "exact-terminology",
+      "params": {
+        "q": "geothermal borehole"
+      },
+      "group": "geothermal",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "river-ambiguous",
+      "kind": "ambiguous",
+      "params": {
+        "q": "river"
+      },
+      "group": "river",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    },
+    {
+      "id": "source-and-size",
+      "kind": "constraints",
+      "params": {
+        "q": "survey",
+        "source": [
+          "figshare"
+        ],
+        "max_bytes": 250000,
+        "include_unknown": [
+          "size"
+        ]
+      },
+      "group": "survey-size",
+      "review_hint": "Compare the eligible title and description to the requested topic or item; mark each requested metadata constraint separately from relevance."
+    }
+  ]
+}

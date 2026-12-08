@@ -1,0 +1,9 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!postcss.config.mjs
+!next.config.ts
+!Dockerfile
+!app/
+!app/**

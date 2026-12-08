@@ -1,0 +1,199 @@
+import "server-only";
+
+export type Source = "figshare" | "zenodo";
+export type Query = Record<string, string | string[] | undefined>;
+
+interface SourceDate { value: string; precision: string }
+interface License { label: string; reviewed_id: string | null; scope: string }
+export interface Dataset {
+  source: Source;
+  source_record_id: string;
+  canonical_url: string | null;
+  title: string;
+  description: string | null;
+  published: SourceDate | null;
+  metadata_reuse: string;
+  file_license_evidence: License | null;
+  access: string;
+  size_bytes: number | null;
+  formats: string[];
+}
+
+export interface SearchHit extends Dataset {
+  score: number | null;
+  match_fields: string[];
+  unknown_filters: string[];
+}
+
+export interface SearchPage { items: SearchHit[]; total: number; page: number; page_size: number }
+
+export interface DatasetDetail extends Dataset {
+  file_license_status: "declared" | "unmapped" | "unknown" | "unresolved" | "non_comparable" | "confirmed_contradiction";
+  creators: string[] | null;
+  publisher: string | null;
+  source_version: string | null;
+  identifiers: Record<string, string>;
+  tags: string[] | null;
+  subjects: string[] | null;
+  row_count: number | null;
+  modality: string[] | null;
+  task: string[] | null;
+  documentation_signals: string[] | null;
+  files: { name: string | null; format: string | null; size_bytes: number | null; row_count: number | null; access: string | null }[] | null;
+}
+
+export const queryKeys = ["q", "source", "access", "license", "format", "max_bytes", "include_unknown", "ranker", "sort", "page"] as const;
+
+export function queryParams(values: Query) {
+  const params = new URLSearchParams();
+  for (const key of queryKeys) {
+    const raw = values[key];
+    for (const value of Array.isArray(raw) ? raw : [raw]) {
+      if (value?.trim()) params.append(key, value);
+    }
+  }
+  return params;
+}
+
+export function first(values: Query, key: string, fallback = "") {
+  const value = values[key];
+  return (Array.isArray(value) ? value[0] : value) ?? fallback;
+}
+
+async function request(path: string) {
+  const origin = process.env.DATAFINDER_API_ORIGIN || "http://127.0.0.1:8000";
+  return fetch(new URL(path, origin), { cache: "no-store", signal: AbortSignal.timeout(5000) });
+}
+
+export async function searchCatalog(params: URLSearchParams): Promise<SearchPage> {
+  const response = await request(`/v1/datasets?${params}`);
+  if (response.status === 503 && ["semantic", "hybrid"].includes(params.get("ranker") || "")) throw new Error("experimental_unavailable");
+  if (response.status === 422) throw new Error("invalid_query");
+  if (!response.ok) throw new Error("catalog_unavailable");
+  return response.json();
+}
+
+export async function getDataset(source: string, id: string): Promise<DatasetDetail | null> {
+  if (!["zenodo", "figshare"].includes(source) || !/^[1-9][0-9]{0,19}$/.test(id)) return null;
+  const response = await request(`/v1/datasets/${source}/${id}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("catalog_unavailable");
+  return response.json();
+}
+
+export function repositoryLink(dataset: Dataset) {
+  if (!dataset.canonical_url) return null;
+  try {
+    const url = new URL(dataset.canonical_url);
+    const host = dataset.source === "zenodo" ? "zenodo.org" : "figshare.com";
+    return url.protocol === "https:" && url.host === host && !url.username &&
+      !url.password && !url.search && !url.hash ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function experimentalRankers(): Promise<string[]> {
+  try {
+    const response = await request("/v1/capabilities");
+    if (!response.ok) return [];
+    const result: { experimental_rankers: string[] } = await response.json();
+    return result.experimental_rankers;
+  } catch {
+    return [];
+  }
+}
+
+export interface ProfileColumn {
+  position: number;
+  label: string;
+  data_type: string;
+  redacted: boolean;
+  null_count: number;
+  missing_fraction: number;
+  cardinality: number | null;
+  cardinality_status: "exact" | "lower_bound" | "suppressed";
+  numeric: {count: number; minimum: number; maximum: number; mean: number; stddev_population: number | null} | null;
+  frequent_group_counts: number[];
+  groups_suppressed: boolean;
+}
+
+export interface ProfileFile {
+  file_id: string;
+  file_name: string;
+  file_format: string;
+  source_version: string | null;
+  file_sha256: string | null;
+  status: "completed" | "failed" | "interrupted" | "running" | "stale";
+  started_at: string;
+  finished_at: string | null;
+  report: {
+    metrics: {
+      scope: "full" | "prefix";
+      observed_rows: number;
+      observed_columns: number;
+      parquet_declared_rows: number | null;
+      parquet_declared_columns: number | null;
+      malformed_rows_skipped: number;
+      columns: ProfileColumn[];
+      duplicate_fraction: number | null;
+      target_column: number | null;
+      target_group_counts: number[] | null;
+      parser_version: string;
+      limitations: string[];
+    };
+    input_bytes: number;
+    declared_bytes: number | null;
+    isolation: string;
+  } | null;
+}
+
+export async function getProfiles(source: string, id: string): Promise<ProfileFile[] | null> {
+  if (!["zenodo", "figshare"].includes(source) || !/^[1-9][0-9]{0,19}$/.test(id)) return null;
+  try {
+    const response = await request(`/v1/datasets/${source}/${id}/profiles`);
+    if (!response.ok) return null;
+    const result: {files: ProfileFile[]} = await response.json();
+    return result.files;
+  } catch {
+    return null;
+  }
+}
+
+export type ProfileStatus = "missing" | "file_unavailable" | ProfileFile["status"];
+export interface LoadRecipe {
+  kind: "verified_local_file";
+  source_landing: string;
+  version_doi: string;
+  attribution: string;
+  license_id: string;
+  license_url: string;
+  file_sha256: string;
+  python: string;
+}
+export interface PortableSide {
+  ref: {source: Source; source_record_id: string};
+  status: "available" | "unavailable";
+  dataset: DatasetDetail | null;
+  profile: {
+    status: ProfileStatus;
+    selected_file_id: string | null;
+    files: Pick<ProfileFile, "file_id" | "file_name" | "file_format" | "status">[];
+    report: ProfileFile | null;
+    loader: LoadRecipe | null;
+  };
+}
+export interface PortableExport {
+  schema_version: 1;
+  kind: "dataset" | "comparison";
+  records: PortableSide[];
+}
+export async function getPortable(params: URLSearchParams): Promise<PortableExport | null> {
+  try {
+    const response = await request(`/v1/portability?${params}`);
+    if (!response.ok) return null;
+    return await response.json();
+  } catch {
+    return null;
+  }
+}

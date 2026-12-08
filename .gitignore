@@ -1,0 +1,19 @@
+.local/
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+frontend/node_modules/
+frontend/.next/
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
+frontend/playwright-report/
+frontend/test-results/
+output/playwright/
+
+# Sealed held-out workload and reviewer materials stay in the local evaluation workspace.
+benchmarks/phase2b-heldout-v1.json

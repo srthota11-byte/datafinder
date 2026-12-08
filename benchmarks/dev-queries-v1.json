@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "description": "Development probes chosen from the pilot topics plus identifier, filter and no-result controls. These are functional expectations, not relevance judgments.",
+  "queries": [
+    {"id": "climate", "kind": "topic", "params": {"q": "climate"}},
+    {"id": "tourist-flow", "kind": "topic", "params": {"q": "tourist flow"}},
+    {"id": "energy-storage", "kind": "topic", "params": {"q": "energy storage"}},
+    {"id": "meta-analysis", "kind": "topic", "params": {"q": "meta-analysis"}},
+    {"id": "precipitation", "kind": "topic", "params": {"q": "precipitation"}},
+    {"id": "robotic", "kind": "topic", "params": {"q": "robotic"}},
+    {"id": "zenodo-id", "kind": "identifier", "params": {"q": "24890974"}, "expected_id": ["zenodo", "24890974"]},
+    {"id": "figshare-doi", "kind": "identifier", "params": {"q": "https://doi.org/10.6084/m9.figshare.33459775.v2"}, "expected_id": ["figshare", "33459775"]},
+    {"id": "figshare-climate", "kind": "constraints", "params": {"q": "climate", "source": ["figshare"], "access": ["open"]}},
+    {"id": "figshare-csv", "kind": "constraints", "params": {"source": ["figshare"], "format": ["text/csv"], "max_bytes": 10000000, "sort": "size_asc"}},
+    {"id": "figshare-license-strict", "kind": "constraints", "params": {"source": ["figshare"], "license": ["CC-BY-4.0"]}, "expected_empty": true},
+    {"id": "figshare-license-permissive", "kind": "constraints", "params": {"source": ["figshare"], "license": ["CC-BY-4.0"], "include_unknown": ["license"]}},
+    {"id": "browse-title", "kind": "browse", "params": {"sort": "title"}},
+    {"id": "invented-token", "kind": "no-match", "params": {"q": "qzxvlexicalfixtureprobe"}, "expected_empty": true},
+    {"id": "unlisted-id", "kind": "no-match", "params": {"q": "99999999999999999999"}, "expected_empty": true},
+    {"id": "stopwords", "kind": "control", "params": {"q": "and the"}}
+  ]
+}

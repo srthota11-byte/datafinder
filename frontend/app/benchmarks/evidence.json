@@ -1,0 +1,114 @@
+{
+  "frozen": {
+    "count": 1021,
+    "fingerprint": "c0ec8e74364005617222e06d53040c487283b84e3f665e89af933de433f71536",
+    "queries": 20,
+    "candidates": 184,
+    "judged": 0,
+    "unjudged": 184,
+    "knownItems": 2,
+    "knownItemHits": 2
+  },
+  "product": {
+    "count": 1022,
+    "fingerprint": "ac9103533675f96009a6af26377140cc194dd34a557c2bbedf388f03b722a7b6",
+    "zenodo": 711,
+    "figshare": 311
+  },
+  "demo": {
+    "count": 4,
+    "fingerprint": "0390782a18bd5d5088e2d2434a9dbf8dfeca1d4fd5b9dbbd6e198af72b00781a",
+    "zenodo": 3,
+    "figshare": 1
+  },
+  "profiles": {
+    "fullCsv": 2,
+    "prefixParquet": 4,
+    "figshare": 0
+  },
+  "service": [
+    {
+      "ranker": "fts",
+      "workers": 1,
+      "requests": 168,
+      "p50_ms": 0.93,
+      "p95_ms": 11.96,
+      "queries_per_second": 278.52
+    },
+    {
+      "ranker": "fts",
+      "workers": 4,
+      "requests": 168,
+      "p50_ms": 1.17,
+      "p95_ms": 13.466,
+      "queries_per_second": 898.82
+    },
+    {
+      "ranker": "hybrid",
+      "workers": 1,
+      "requests": 168,
+      "p50_ms": 100.975,
+      "p95_ms": 105.919,
+      "queries_per_second": 15.38
+    },
+    {
+      "ranker": "hybrid",
+      "workers": 4,
+      "requests": 168,
+      "p50_ms": 109.665,
+      "p95_ms": 115.948,
+      "queries_per_second": 55.23
+    },
+    {
+      "ranker": "semantic",
+      "workers": 1,
+      "requests": 168,
+      "p50_ms": 34.718,
+      "p95_ms": 36.01,
+      "queries_per_second": 40.26
+    },
+    {
+      "ranker": "semantic",
+      "workers": 4,
+      "requests": 168,
+      "p50_ms": 38.79,
+      "p95_ms": 44.062,
+      "queries_per_second": 138.27
+    },
+    {
+      "ranker": "substring",
+      "workers": 1,
+      "requests": 168,
+      "p50_ms": 10.724,
+      "p95_ms": 21.529,
+      "queries_per_second": 95.64
+    },
+    {
+      "ranker": "substring",
+      "workers": 4,
+      "requests": 168,
+      "p50_ms": 11.955,
+      "p95_ms": 23.71,
+      "queries_per_second": 328.53
+    }
+  ],
+  "http": [
+    {
+      "workers": 1,
+      "requests": 120,
+      "errors": 0,
+      "p50_ms": 2.979,
+      "p95_ms": 7.266,
+      "successful_requests_per_second": 269.62
+    },
+    {
+      "workers": 4,
+      "requests": 120,
+      "errors": 0,
+      "p50_ms": 5.072,
+      "p95_ms": 10.154,
+      "successful_requests_per_second": 660.39
+    }
+  ],
+  "machine": "Apple M4 \u00b7 Darwin arm64"
+}

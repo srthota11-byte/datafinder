@@ -1,0 +1,37 @@
+name: DataFinder Compose smoke
+on: [push, pull_request]
+
+permissions:
+  contents: read
+jobs:
+  compose-fixture:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_DB: datafinder_compose_browser_test
+      DATAFINDER_WEB_PORT: 3450
+      DATAFINDER_EXTERNAL_WEB: "1"
+      DATAFINDER_API_ORIGIN: http://127.0.0.1:8945
+      DATAFINDER_EXPERIMENTAL_SMOKE: "1"
+      DATAFINDER_PROFILE_SMOKE: "1"
+      DATAFINDER_WORKSPACE_SMOKE: "1"
+      DATAFINDER_STATS_SMOKE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: docker compose -p datafinder-ci --profile stack config --quiet
+      - run: docker compose -p datafinder-ci --profile stack up -d --build --wait --wait-timeout 180 frontend
+      - run: curl -fsS http://127.0.0.1:3450/health
+      - run: npm ci --prefix frontend
+      - name: Install Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Exercise the running Compose stack
+        run: npm --prefix frontend run test:browser
+      - if: failure()
+        run: docker compose -p datafinder-ci --profile stack logs --no-color
+      - if: always()
+        run: docker compose -p datafinder-ci --profile stack down
