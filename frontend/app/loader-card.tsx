@@ -11,7 +11,7 @@ export function LoaderCard({loader}: {loader: LoadRecipe | null}) {
   return <details className="loader-card">
     <summary>Python loading snippet</summary>
     <p>Obtain the named file from the <a href={loader.source_landing}>version landing page</a>. The local loader verifies the saved file before reading it.</p>
-    <p className="profile-meta">{loader.attribution} · <a href={loader.license_url}>{loader.license_id}</a></p>
+    <p className="profile-meta">{loader.attribution}. <a href={loader.license_url}>{loader.license_id}</a></p>
     <button className="secondary" type="button" onClick={async () => {
       try {
         await navigator.clipboard.writeText(code);

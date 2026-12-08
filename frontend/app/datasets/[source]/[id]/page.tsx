@@ -5,6 +5,7 @@ import { accessName, bytes, sourceName } from "../../../labels";
 import { ProfileSection } from "../../../profile-section";
 import { DatasetExport } from "../../../portability-view";
 import { RecordActions } from "../../../workspace-client";
+import { licenseState, observedCount, scopeName, scopeStatus } from "../../../evidence";
 import { selectionParams } from "../../../workspace";
 
 function list(values: string[] | null) {
@@ -31,31 +32,56 @@ export default async function DatasetPage({params, searchParams}: {
   }));
   const portableSide = portable?.records[0];
   const repository = repositoryLink(dataset);
+  const profiledFile = portableSide?.profile.report
+    ?? (!requestedFile ? profiles?.find((file) => file.status === "completed" && file.report) : undefined);
+  const measured = profiledFile?.report;
+  const scope = measured ? scopeName[measured.metrics.scope] : portableSide
+    ? scopeStatus[portableSide.profile.status]
+    : profiles?.length ? scopeStatus[profiles[0].status] : profiles ? "No profile" : "Profile status unavailable";
   const facts = [
     ["Source record ID", dataset.source_record_id],
-    ["Source-reported file access", accessName[dataset.access]],
-    ["Declared file license", dataset.file_license_evidence?.label ?? "Unknown"],
-    ["File license evidence", {
-      declared: "Mapped source declaration", unmapped: "Unmapped declaration", unknown: "No declaration",
-      unresolved: "Unresolved evidence", non_comparable: "Non-comparable declarations",
-      confirmed_contradiction: "Confirmed contradiction",
-    }[dataset.file_license_status]],
-    ["Metadata reuse", dataset.metadata_reuse],
     ["Dataset size", bytes(dataset.size_bytes)],
     ["Published", dataset.published ? `${dataset.published.value} (${dataset.published.precision})` : "Unknown"],
     ["Source version", dataset.source_version ?? "Unknown"],
     ["Publisher", dataset.publisher ?? "Unknown"],
   ];
 
-  return <main id="main" className="frame detail">
-    <Link href={prior.size ? `/?${prior}` : "/"} className="back">← Back to search</Link>
+  return <main id="main" className="frame detail dataset-screen">
+    <Link href={prior.size ? `/?${prior}` : "/"} className="back">Back to search</Link>
     <header className="detail-head">
-      <p className="source">{sourceName[dataset.source]}</p>
       <h1>{dataset.title}</h1>
-      <p>{list(dataset.creators)}</p>
-      {repository && <a className="primary repository-link" href={repository}>View on {sourceName[dataset.source]} ↗</a>}
-      <RecordActions record={{source: dataset.source, source_record_id: dataset.source_record_id, title: dataset.title}} />
+      <div className="record-meta">
+        <span>{sourceName[dataset.source]}</span>
+        <span className="figures">{dataset.source_record_id}</span>
+        {dataset.creators?.length ? <span>{list(dataset.creators)}</span> : <span>Creators unknown</span>}
+      </div>
+      <div className="dataset-actions">
+        {repository && <a className="primary repository-link" href={repository}>View on {sourceName[dataset.source]}</a>}
+        <RecordActions record={{source: dataset.source, source_record_id: dataset.source_record_id, title: dataset.title}} />
+      </div>
     </header>
+    <aside className="evidence-index" aria-labelledby="record">
+      <h2 id="record">Source record</h2>
+      <dl className="evidence-grid">
+        <div><dt>Source-reported file access</dt><dd>{accessName[dataset.access]}</dd></div>
+        <div><dt>Declared file license</dt><dd>{dataset.file_license_evidence?.label ?? "Unknown"}
+          <small aria-label="File license evidence">{licenseState[dataset.file_license_status]}</small></dd></div>
+        <div><dt>Metadata reuse</dt><dd>{dataset.metadata_reuse}</dd></div>
+        <div><dt>Measured file profile</dt><dd><span className="scope-label">{scope}</span>
+          {profiledFile && measured && <small>{profiledFile.file_name}<br />
+            {observedCount.format(measured.metrics.observed_rows)} observed rows, {bytes(measured.input_bytes)} in file
+            <br />{profiledFile.source_version ? `Version ${profiledFile.source_version}`
+              : dataset.identifiers.doi ? `DOI ${dataset.identifiers.doi}` : "Version unknown"}</small>}
+        </dd></div>
+      </dl>
+    </aside>
+    <nav className="dataset-jumps" aria-label="Dataset sections">
+      <a href="#file-profiles">File profiles</a>
+      <a href="#provenance">Provenance</a>
+      {portableSide && <a href="#export-dataset-heading">Export and load</a>}
+    </nav>
+    <ProfileSection files={profiles} />
+    {portableSide && <DatasetExport side={portableSide} path={`/datasets/${dataset.source}/${dataset.source_record_id}`} prior={prior} />}
     <div className="detail-grid">
       <section className="sheet read-panel" aria-labelledby="description">
         <h2 id="description">Dataset description</h2>
@@ -69,13 +95,13 @@ export default async function DatasetPage({params, searchParams}: {
           <div><dt>Task</dt><dd>{list(dataset.task)}</dd></div>
         </dl>
       </section>
-      <aside className="sheet read-panel" aria-labelledby="record">
-        <h2 id="record">Source record</h2>
+      <section className="sheet read-panel" aria-labelledby="provenance">
+        <h2 id="provenance">Source provenance</h2>
         <dl className="metadata">
           {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           {Object.entries(dataset.identifiers).map(([name, value]) => <div key={name}><dt>{identifierName[name] || name}</dt><dd className="figures">{value}</dd></div>)}
         </dl>
-      </aside>
+      </section>
     </div>
     <section className="sheet files read-panel" aria-labelledby="files">
       <h2 id="files">Declared files</h2>
@@ -87,7 +113,5 @@ export default async function DatasetPage({params, searchParams}: {
         </table>
       </div> : <p>{dataset.files ? "No file metadata listed." : "File metadata is unknown."}</p>}
     </section>
-    <ProfileSection files={profiles} />
-    {portableSide && <DatasetExport side={portableSide} path={`/datasets/${dataset.source}/${dataset.source_record_id}`} prior={prior} />}
   </main>;
 }
