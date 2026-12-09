@@ -58,6 +58,14 @@ database. The stack guide documents the schema downgrade caveat for
 loader grants. A Compose stop or down without volume deletion preserves
 the named volume.
 
+## Hosted database connection
+
+The hosted read-only demo uses `DATAFINDER_DATABASE_URL` as a production
+Vercel secret with a catalog reader role and `sslmode=verify-full`. Supply
+the provider's CA certificate as `DATAFINDER_DATABASE_CA_PEM`. The FastAPI
+service holds the certificate in a temporary private file for the lifetime
+of its database engine. Import and migration credentials stay outside Vercel.
+
 ## Rights and publication decisions
 
 | Material | Release basis and status |
