@@ -67,7 +67,14 @@ async function request(path: string) {
 
 export async function searchCatalog(params: URLSearchParams): Promise<SearchPage> {
   const response = await request(`/v1/datasets?${params}`);
-  if (response.status === 503 && ["semantic", "hybrid"].includes(params.get("ranker") || "")) throw new Error("experimental_unavailable");
+  if (response.status === 503 && ["semantic", "hybrid"].includes(params.get("ranker") || "")) {
+    const body = await response.json().catch(() => null);
+    if ([
+      "Experimental ranking requires an enabled local model.",
+      "The local query encoder is unavailable.",
+      "There are no current embeddings for the active model.",
+    ].includes(body?.detail)) throw new Error("experimental_unavailable");
+  }
   if (response.status === 422) throw new Error("invalid_query");
   if (!response.ok) throw new Error("catalog_unavailable");
   return response.json();
@@ -188,12 +195,19 @@ export interface PortableExport {
   kind: "dataset" | "comparison";
   records: PortableSide[];
 }
-export async function getPortable(params: URLSearchParams): Promise<PortableExport | null> {
+export async function requestPortable(params: URLSearchParams): Promise<
+  {ok: true; data: PortableExport} | {ok: false; status: number}
+> {
   try {
     const response = await request(`/v1/portability?${params}`);
-    if (!response.ok) return null;
-    return await response.json();
+    if (!response.ok) return {ok: false, status: response.status >= 400 ? response.status : 503};
+    return {ok: true, data: await response.json()};
   } catch {
-    return null;
+    return {ok: false, status: 503};
   }
+}
+
+export async function getPortable(params: URLSearchParams): Promise<PortableExport | null> {
+  const response = await requestPortable(params);
+  return response.ok ? response.data : null;
 }

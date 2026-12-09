@@ -1,3 +1,4 @@
+import { CatalogUnavailable } from "./catalog-unavailable";
 import { RecordActions } from "./workspace-client";
 import { Suspense } from "react";
 import Form from "next/form";
@@ -51,16 +52,17 @@ async function Results({params}: {params: URLSearchParams}) {
       const lexical = new URLSearchParams(params);
       lexical.set("ranker", "fts");
       return <div className="state" role="alert"><h2>Experimental ranking unavailable</h2>
-        <p>The local model or its current catalog embeddings are unavailable.</p><Link href={`/?${lexical}`}>Switch to full-text</Link>
+        <p>The search model or its catalog embeddings are unavailable.</p><Link href={`/?${lexical}`}>Switch to full-text</Link>
       </div>;
     }
-    return <div className="state" role="alert">
-      <h2>{error instanceof Error && error.message === "invalid_query" ? "Check your search filters" : "Catalog unavailable"}</h2>
-      <p>{error instanceof Error && error.message === "invalid_query"
-        ? "Use a declared file format and a whole number of bytes."
-        : "The local API could not be reached. Try this search again after it starts."}</p>
-      <Link href="/">Reset search</Link>
-    </div>;
+    if (error instanceof Error && error.message === "invalid_query") {
+      return <div className="state" role="alert">
+        <h2>Check your search filters</h2>
+        <p>Use a declared file format and a whole number of bytes.</p>
+        <Link href="/">Clear search</Link>
+      </div>;
+    }
+    return <CatalogUnavailable retryHref={params.size ? `/?${params}` : "/"} clearSearch />;
   }
   const pageCount = Math.ceil(result.total / result.page_size);
   function pageLink(page: number) {

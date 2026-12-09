@@ -16,11 +16,15 @@ export function ExportLink({selection}: {selection: Selection}) {
   return <a className="primary" href={`/export?${selectionParams(selection)}`}>Export JSON</a>;
 }
 
+export function appliedPickerValue(side: PortableSide | undefined) {
+  const selected = side?.profile.selected_file_id;
+  return selected && side.profile.files.some((file) => file.file_id === selected) ? selected : "";
+}
+
 export function FilePicker({side, name, label}: {side: PortableSide; name: string; label: string}) {
   if (!side.profile.files.length) return null;
-  const known = side.profile.files.some((file) => file.file_id === side.profile.selected_file_id);
   return <label className="field">{label}
-    <select name={name} defaultValue={known ? side.profile.selected_file_id ?? "" : ""}>
+    <select name={name} defaultValue={appliedPickerValue(side)}>
       <option value="">Default file</option>
       {side.profile.files.map((file) =>
         <option key={file.file_id} value={file.file_id}>{file.file_name} ({file.status})</option>)}
