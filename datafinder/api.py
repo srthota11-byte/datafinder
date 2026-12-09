@@ -1,8 +1,9 @@
 """Local read-only FastAPI catalog."""
 
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 import os
 from pathlib import Path as FilePath
+from tempfile import NamedTemporaryFile
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
@@ -21,21 +22,32 @@ from .encoder import DEFAULT_PATH, MiniLM
 def create_app(engine=None, *, encoder=None):
     @asynccontextmanager
     async def lifespan(application):
-        application.state.engine = engine if engine is not None else engine_for()
-        application.state.encoder = encoder
-        if encoder is None and os.environ.get("DATAFINDER_SEMANTIC") == "1":
-            try:
-                application.state.encoder = MiniLM(
-                    FilePath(os.environ.get("DATAFINDER_MODEL_DIRECTORY", DEFAULT_PATH))
-                )
-            except Exception:
-                # Lexical retrieval remains available when optional local artifacts are missing.
-                application.state.encoder = None
-        try:
-            yield
-        finally:
+        with ExitStack() as cleanup:
             if engine is None:
-                application.state.engine.dispose()
+                connect_args = {}
+                database_ca = os.environ.get("DATAFINDER_DATABASE_CA_PEM")
+                if database_ca:
+                    cert = cleanup.enter_context(
+                        NamedTemporaryFile(mode="w", encoding="ascii", suffix=".pem")
+                    )
+                    cert.write(database_ca)
+                    cert.flush()
+                    connect_args["sslrootcert"] = cert.name
+                application.state.engine = engine_for(connect_args=connect_args)
+                cleanup.callback(application.state.engine.dispose)
+            else:
+                application.state.engine = engine
+            application.state.encoder = encoder
+            if encoder is None and os.environ.get("DATAFINDER_SEMANTIC") == "1":
+                try:
+                    model_dir = os.environ.get(
+                        "DATAFINDER_MODEL_DIRECTORY", DEFAULT_PATH
+                    )
+                    application.state.encoder = MiniLM(FilePath(model_dir))
+                except Exception:
+                    # Lexical retrieval remains available without local artifacts.
+                    application.state.encoder = None
+            yield
 
     app = FastAPI(title="DataFinder Catalog", version="0.2.1", lifespan=lifespan)
 

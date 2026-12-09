@@ -1,11 +1,30 @@
 import hashlib
 import json
+from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from datafinder import demo, startup
+from datafinder import api, demo, startup
 from datafinder.catalog import DatasetDetail
+
+
+def test_catalog_ca_file_is_available_for_the_engine_lifetime(monkeypatch):
+    pem = "-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----\n"
+    monkeypatch.setenv("DATAFINDER_DATABASE_CA_PEM", pem)
+    engine = Mock()
+    make_engine = Mock(return_value=engine)
+    monkeypatch.setattr(api, "engine_for", make_engine)
+
+    with TestClient(api.create_app()):
+        cert = Path(make_engine.call_args.kwargs["connect_args"]["sslrootcert"])
+        assert cert.read_text() == pem
+        engine.dispose.assert_not_called()
+
+    engine.dispose.assert_called_once()
+    assert not cert.exists()
 
 
 def test_startup_refuses_earlier_and_wrong_mode_databases():

@@ -197,11 +197,11 @@ class ProfileGrant(Base):
     attestation: Mapped[dict] = mapped_column(JSONB)
 
 
-def engine_for(url=None):
+def engine_for(url=None, *, connect_args=None):
     url = url or os.environ.get("DATAFINDER_DATABASE_URL")
     if not url:
         raise ValueError("database_url_required")
-    engine = create_engine(url, hide_parameters=True)
+    engine = create_engine(url, hide_parameters=True, connect_args=connect_args or {})
     if engine.dialect.name != "postgresql":
         raise ValueError("postgresql_required")
     return engine
