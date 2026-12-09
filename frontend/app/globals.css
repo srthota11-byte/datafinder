@@ -373,3 +373,5 @@ summary:focus-visible { outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   :where(.primary, .secondary, .sort-apply):active { transform: none; }
 }
+
+.comparison-export-status { flex-basis: 100%; grid-column: 1 / -1; }

@@ -3,7 +3,9 @@ import Link from "next/link";
 import { getPortable, repositoryLink, type PortableSide, type Query } from "../catalog";
 import { accessName, bytes, sourceName } from "../labels";
 import { LoaderCard } from "../loader-card";
-import { ExportLink, FilePicker, profileStatus } from "../portability-view";
+import { ExportLink, FilePicker, appliedPickerValue, profileStatus } from "../portability-view";
+import { CatalogUnavailable } from "../catalog-unavailable";
+import { ComparisonToolbar } from "./comparison-toolbar";
 import { ProfileSection } from "../profile-section";
 import { refKey, selectionFrom, selectionParams } from "../workspace";
 import { RecordActions } from "../workspace-client";
@@ -108,6 +110,11 @@ export default async function ComparePage({searchParams}: {searchParams: Promise
   const selection = querySelection(await searchParams);
   const exportData = selection ? await getPortable(selectionParams(selection)) : null;
   const records = exportData?.records ?? [];
+  const appliedSelection = selection && {
+    ...selection,
+    left_file: records[0]?.profile.selected_file_id ?? undefined,
+    right_file: records[1]?.profile.selected_file_id ?? undefined,
+  };
   const a = records[0]?.profile.report?.report?.metrics;
   const b = records[1]?.profile.report?.report?.metrics;
   const differ = !!a && !!b && (a.scope !== b.scope || a.observed_rows !== b.observed_rows
@@ -120,22 +127,17 @@ export default async function ComparePage({searchParams}: {searchParams: Promise
       <h1>Compare datasets</h1>
       <p>Dataset declarations and measured file profiles have separate scopes.</p>
     </header>
-    {!selection || !exportData ? <div className="state">
-      <h2>{selection ? "Comparison temporarily unavailable" : "Select two distinct catalog records"}</h2>
-      <p>{selection ? "Try again after the local catalog is available." : "Use Compare from search, a dataset page, or your collections."}</p>
+    {!selection ? <div className="state">
+      <h2>Select two distinct catalog records</h2>
+      <p>Use Compare from search, a dataset page, or your collections.</p>
       <Link href="/collections">Open collections</Link>
-    </div> : <>
-      <div className="comparison-toolbar">
-        {records.some((record) => record.profile.files.length > 1) && <form action="/compare" className="workspace-form">
-          <input type="hidden" name="left" value={selection.left} />
-          <input type="hidden" name="right" value={selection.right} />
-          {records.map((side, index) => <FilePicker key={refKey(side.ref)} side={side}
-            name={index === 0 ? "left_file" : "right_file"} label={index === 0 ? "First profile file" : "Second profile file"} />)}
-          <button type="submit" className="secondary">Apply file choices</button>
-        </form>}
-        <ExportLink selection={{...selection, left_file: records[0]?.profile.selected_file_id ?? undefined,
-          right_file: records[1]?.profile.selected_file_id ?? undefined}} />
-      </div>
+    </div> : !appliedSelection || !exportData ? <CatalogUnavailable retryHref={`/compare?${selectionParams(selection)}`} /> : <>
+      {records.some((record) => record.profile.files.length > 1)
+        ? <ComparisonToolbar key={selectionParams(selection).toString()} selection={appliedSelection} leftFile={appliedPickerValue(records[0])} rightFile={appliedPickerValue(records[1])}>
+            {records.map((side, index) => <FilePicker key={refKey(side.ref)} side={side}
+              name={index === 0 ? "left_file" : "right_file"} label={index === 0 ? "First profile file" : "Second profile file"} />)}
+          </ComparisonToolbar>
+        : <div className="comparison-toolbar"><ExportLink selection={appliedSelection} /></div>}
       {differ && <p className="scope-note">These file reports have different scopes, denominators, or parser methods.</p>}
       <ComparisonTable records={records} />
       <div className="comparison-grid">{records.map((side, index) => <SideReport side={side} position={index} key={refKey(side.ref)} />)}</div>
