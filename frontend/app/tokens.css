@@ -1,0 +1,29 @@
+:root {
+  --stock: #e8eef1;
+  --sheet: #f7f9fa;
+  --ink: #172a3d;
+  --muted: #45586c;
+  --rule: #bac8d1;
+  --accent: #912b59;
+  --accent-dark: #712047;
+  --sans: "Avenir Next", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --serif: "Charter", "Georgia", ui-serif, serif;
+  --panel: #dfe7ec;
+  --hover: #edf2f6;
+  --input-edge: #617486;
+  --masthead-link: #f5a6cb;
+  --scope-ink: #233e52;
+  --scope-fill: #dde8ef;
+  --accent-quiet: #f5e8ef;
+  --focus: #912b59;
+  --clear: transparent;
+  --forced-focus: Highlight;
+  --forced-ink: ButtonText;
+  --text-sm: .875rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+  --track-heading: -.026em;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+}

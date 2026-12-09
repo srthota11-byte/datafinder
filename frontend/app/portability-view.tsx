@@ -23,7 +23,7 @@ export function FilePicker({side, name, label}: {side: PortableSide; name: strin
     <select name={name} defaultValue={known ? side.profile.selected_file_id ?? "" : ""}>
       <option value="">Default file</option>
       {side.profile.files.map((file) =>
-        <option key={file.file_id} value={file.file_id}>{file.file_name} · {file.status}</option>)}
+        <option key={file.file_id} value={file.file_id}>{file.file_name} ({file.status})</option>)}
     </select>
   </label>;
 }

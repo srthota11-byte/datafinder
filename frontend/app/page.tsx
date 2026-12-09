@@ -5,6 +5,28 @@ import Link from "next/link";
 import { experimentalRankers, first, queryParams, searchCatalog, type Query } from "./catalog";
 import { accessName, bytes, matchName, sourceName, unknownName } from "./labels";
 
+const filterNames = {
+  source: "Source", access: "Reported access", license: "File license",
+  format: "File format", max_bytes: "Maximum dataset bytes", include_unknown: "Include unknown",
+} as const;
+
+function ActiveFilters({params}: {params: URLSearchParams}) {
+  const filters = [...params].filter(([key]) => Object.hasOwn(filterNames, key));
+  if (!filters.length) return null;
+  return <ul className="active-filters" aria-label="Active filters">{filters.map(([key, value], index) => {
+    const next = new URLSearchParams(params);
+    next.delete(key, value);
+    next.delete("page");
+    const display = key === "source" ? sourceName[value as keyof typeof sourceName] ?? value
+      : key === "access" ? accessName[value] ?? value
+      : key === "include_unknown" ? unknownName[value] ?? value : value;
+    const label = filterNames[key as keyof typeof filterNames];
+    return <li key={index}><Link href={`/?${next}`} aria-label={`Remove filter: ${label} ${display}`}>
+      {label}: {display} <span aria-hidden="true">×</span>
+    </Link></li>;
+  })}</ul>;
+}
+
 const licenses = ["CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "MIT", "Apache-2.0"];
 
 function IncludeUnknown({field, values}: {field: string; values: Query}) {
@@ -17,7 +39,7 @@ function IncludeUnknown({field, values}: {field: string; values: Query}) {
 }
 
 function ResultLoading() {
-  return <div className="state" role="status">Searching the catalog…</div>;
+  return <div className="state search-loading" role="status">Searching the catalog…<div aria-hidden="true" /><div aria-hidden="true" /></div>;
 }
 
 async function Results({params}: {params: URLSearchParams}) {
@@ -46,33 +68,48 @@ async function Results({params}: {params: URLSearchParams}) {
     next.set("page", String(page));
     return `/?${next}`;
   }
+  const recovery = new URLSearchParams(params);
+  for (const [filter, field] of [["access", "access"], ["license", "license"], ["format", "format"], ["max_bytes", "size"]]) {
+    if (params.has(filter) && !params.getAll("include_unknown").includes(field)) recovery.append("include_unknown", field);
+  }
+  const canIncludeUnknown = recovery.toString() !== params.toString();
+  recovery.delete("page");
   return <section aria-labelledby="result-title">
     <div className="results-head">
       <h2 id="result-title">Datasets</h2>
       <span role="status" className="figures">{result.total} {result.total === 1 ? "result" : "results"}</span>
     </div>
-    {result.items.length ? <ul className="records">
+    <ActiveFilters params={params} />
+    {result.items.length ? <ul className="records search-records">
       {result.items.map((item) => <li className="record" key={`${item.source}:${item.source_record_id}`}>
-        <div className="record-meta">
-          <span className="source">{sourceName[item.source]}</span>
-          <span className="figures">{item.source_record_id}</span>
-          {item.published && <span>{item.published.value.split("T")[0]}</span>}
+        <div className="record-content">
+          <h3><Link href={`/datasets/${item.source}/${item.source_record_id}?${params}`}>{item.title}</Link></h3>
+          <div className="record-meta">
+            <span className="source">{sourceName[item.source]}</span>
+            <span className="figures">{item.source_record_id}</span>
+            {item.published && <span>{item.published.value.split("T")[0]}</span>}
+          </div>
+          <p className="record-description">{item.description || "No description supplied."}</p>
+          <dl className="record-facts">
+            <div><dt>Declared file license</dt><dd>{item.file_license_evidence?.label ?? "Unknown"}<small>
+              {item.file_license_evidence?.reviewed_id ? "Mapped source declaration"
+                : item.file_license_evidence ? "No comparable license evidence" : "No declaration"}
+            </small></dd></div>
+            <div><dt>Reported file access</dt><dd>{accessName[item.access]}</dd></div>
+            <div><dt>Dataset size</dt><dd>{bytes(item.size_bytes)}</dd></div>
+            <div><dt>Metadata reuse</dt><dd>{item.metadata_reuse}</dd></div>
+          </dl>
+          {item.match_fields.length > 0 && <p className="match">Matched {item.match_fields.map((field) => matchName[field] ?? field).join(", ")}</p>}
+          {item.unknown_filters.length > 0 && <p className="unknown">Included with unknown {item.unknown_filters.map((field) => unknownName[field]).join(", ")}</p>}
         </div>
-        <h3><Link href={`/datasets/${item.source}/${item.source_record_id}?${params}`}>{item.title}</Link></h3>
-        <p className="record-description">{item.description || "No description supplied."}</p>
-        <dl className="record-facts">
-          <div><dt>File access</dt><dd>{accessName[item.access]}</dd></div>
-          <div><dt>File license</dt><dd>{item.file_license_evidence?.label ?? "Unknown"}</dd></div>
-          <div><dt>Dataset size</dt><dd>{bytes(item.size_bytes)}</dd></div>
-          <div><dt>Metadata reuse</dt><dd>{item.metadata_reuse}</dd></div>
-        </dl>
         <RecordActions record={{source: item.source, source_record_id: item.source_record_id, title: item.title}} />
-        {item.match_fields.length > 0 && <p className="match">Matched {item.match_fields.map((field) => matchName[field] ?? field).join(", ")}</p>}
-        {item.unknown_filters.length > 0 && <p className="unknown">Included with unknown {item.unknown_filters.map((field) => unknownName[field]).join(", ")}</p>}
       </li>)}
     </ul> : <div className="state">
       <h3>{result.total ? "No datasets on this page" : "No datasets found"}</h3>
-      <p>Change your search terms or clear a filter.</p>
+      {canIncludeUnknown && !result.total
+        ? <><p>Strict filters exclude records with unknown evidence. Include those records to broaden this search.</p>
+          <Link href={`/?${recovery}`}>Include records with unknown evidence</Link></>
+        : <p>Try a broader topic, search by DOI or record ID, or clear a filter.</p>}
       <Link href="/">Clear search and filters</Link>
     </div>}
     {pageCount > 1 && <nav aria-label="Pagination" className="pagination">
@@ -88,46 +125,56 @@ export default async function Home({searchParams}: {searchParams: Promise<Query>
   const params = queryParams(values);
   const experimental = await experimentalRankers();
   return (
-    <main id="main" className="frame">
+    <main id="main" className="frame catalog-screen">
       <section className="intro" aria-labelledby="headline">
         <h1 id="headline">Find a public dataset</h1>
         <p>Search the Zenodo and Figshare catalog by topic, DOI, or record ID.</p>
       </section>
       <Form key={params.toString()} action="/" className="catalog-grid">
         <div className="search-row">
-          <label htmlFor="q" className="sr-only">Search datasets</label>
-          <input id="q" name="q" type="search" maxLength={200} placeholder="e.g. climate, tourism, 10.5281/zenodo.24890974" defaultValue={first(values, "q")} />
-          <button className="primary" type="submit">Search</button>
+          <label htmlFor="q" className="search-label">Search datasets</label>
+          <div className="search-controls">
+            <input id="q" name="q" type="search" maxLength={200} placeholder="e.g. climate, tourism, 10.5281/zenodo.24890974" defaultValue={first(values, "q")} />
+            <button className="primary" type="submit">Search</button>
+          </div>
         </div>
         <aside className="filters" aria-labelledby="filter-title">
           <div className="filter-head"><h2 id="filter-title">Filters</h2><Link href="/">Clear all</Link></div>
-          <label className="field">Source<select name="source" defaultValue={first(values, "source")}>
-            <option value="">All sources</option><option value="zenodo">Zenodo</option><option value="figshare">Figshare</option>
-          </select></label>
-          <div className="filter-field">
-            <label className="field">Source-reported file access<select name="access" defaultValue={first(values, "access")}>
-              <option value="">Any access</option>{Object.entries(accessName).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          <div className="filter-common">
+            <label className="field">Source<select name="source" defaultValue={first(values, "source")}>
+              <option value="">All sources</option><option value="zenodo">Zenodo</option><option value="figshare">Figshare</option>
             </select></label>
-            <IncludeUnknown field="access" values={values} />
+            <div className="filter-field">
+              <label className="field"><span className="filter-long">Source-reported file access</span><span className="filter-short">File access</span><select aria-label="Source-reported file access" name="access" defaultValue={first(values, "access")}>
+                <option value="">Any access</option>{Object.entries(accessName).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select></label>
+              <IncludeUnknown field="access" values={values} />
+            </div>
+            <div className="filter-field">
+              <label className="field"><span className="filter-long">Declared file license</span><span className="filter-short">File license</span><select aria-label="Declared file license" name="license" defaultValue={first(values, "license")}>
+                <option value="">Any license</option>{licenses.map((license) => <option key={license}>{license}</option>)}
+              </select></label>
+              <IncludeUnknown field="license" values={values} />
+            </div>
           </div>
-          <div className="filter-field">
-            <label className="field">Declared file license<select name="license" defaultValue={first(values, "license")}>
-              <option value="">Any license</option>{licenses.map((license) => <option key={license}>{license}</option>)}
-            </select></label>
-            <IncludeUnknown field="license" values={values} />
-          </div>
-          <div className="filter-field">
-            <label className="field">Declared file format
-              <input name="format" list="formats" maxLength={100} placeholder="e.g. text/csv" defaultValue={first(values, "format")} />
-            </label>
-            <datalist id="formats">{["text/csv", "application/json", "application/pdf", "application/zip", "image/tiff"].map((format) => <option value={format} key={format} />)}</datalist>
-            <IncludeUnknown field="format" values={values} />
-          </div>
-          <div className="filter-field">
-            <label className="field">Maximum dataset bytes<input name="max_bytes" inputMode="numeric" pattern="[0-9]+" maxLength={19}
-              placeholder="e.g. 10000000" defaultValue={first(values, "max_bytes")} /></label>
-            <IncludeUnknown field="size" values={values} />
-          </div>
+          <details className="filter-advanced" open={Boolean(first(values, "format") || first(values, "max_bytes")
+            || params.getAll("include_unknown").some((field) => field === "format" || field === "size"))}>
+            <summary>More filters</summary>
+            <div className="filter-common">
+              <div className="filter-field">
+                <label className="field">Declared file format
+                  <input name="format" list="formats" maxLength={100} placeholder="e.g. text/csv" defaultValue={first(values, "format")} />
+                </label>
+                <datalist id="formats">{["text/csv", "application/json", "application/pdf", "application/zip", "image/tiff"].map((format) => <option value={format} key={format} />)}</datalist>
+                <IncludeUnknown field="format" values={values} />
+              </div>
+              <div className="filter-field">
+                <label className="field">Maximum dataset bytes<input name="max_bytes" inputMode="numeric" pattern="[0-9]+" maxLength={19}
+                  placeholder="e.g. 10000000" defaultValue={first(values, "max_bytes")} /></label>
+                <IncludeUnknown field="size" values={values} />
+              </div>
+            </div>
+          </details>
           <button className="secondary" type="submit">Apply filters</button>
         </aside>
         <div className="result-column">
@@ -138,7 +185,7 @@ export default async function Home({searchParams}: {searchParams: Promise<Query>
               {experimental.includes("hybrid") && <option value="hybrid">Hybrid (experimental)</option>}
             </select></label>
             <label>Sort <select name="sort" defaultValue={first(values, "sort", "relevance")}>
-              <option value="relevance">Relevance</option><option value="title">Title A–Z</option>
+              <option value="relevance">Relevance</option><option value="title">Title, A to Z</option>
               <option value="size_asc">Smallest datasets</option><option value="size_desc">Largest datasets</option>
             </select></label>
             <button className="sort-apply" type="submit">Update</button>

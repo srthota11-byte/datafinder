@@ -23,9 +23,9 @@ const unavailable = {
 function statistics(column: ProfileColumn) {
   const values = column.numeric;
   if (!values) return "—";
-  return <div>Min {number.format(values.minimum)} · Max {number.format(values.maximum)}
+  return <div>Min {number.format(values.minimum)}, max {number.format(values.maximum)}
     <br />Mean {number.format(values.mean)}{values.stddev_population !== null
-      ? ` · SD ${number.format(values.stddev_population)}` : ""}</div>;
+      ? `, SD ${number.format(values.stddev_population)}` : ""}</div>;
 }
 
 function FileReport({file}: {file: ProfileFile}) {
@@ -36,7 +36,7 @@ function FileReport({file}: {file: ProfileFile}) {
         <h3>{file.file_name}</h3>
         <span className="figures">{file.file_format.toUpperCase()}</span>
       </div>
-      <p className="profile-meta">Source version {file.source_version ?? "unknown"} · File ID {file.file_id}</p>
+      <p className="profile-meta">Source version {file.source_version ?? "unknown"}, file ID {file.file_id}</p>
       {file.status !== "completed" || !report ? <p role="status">{file.status === "completed" ? "Profile unavailable." : unavailable[file.status]}</p> : <>
         <dl className="record-facts profile-facts">
           <div><dt>Status</dt><dd>{report.metrics.scope === "full" ? "Full-file scan completed" : "Prefix sample completed"}</dd></div>
@@ -47,7 +47,7 @@ function FileReport({file}: {file: ProfileFile}) {
           <div><dt>Duplicate rows</dt><dd>{report.metrics.duplicate_fraction === null ? "Unavailable" : percent.format(report.metrics.duplicate_fraction)}</dd></div>
         </dl>
         {report.metrics.parquet_declared_rows !== null && <p>Parquet footer declares {number.format(report.metrics.parquet_declared_rows)} rows and {report.metrics.parquet_declared_columns} columns.</p>}
-        <p className="profile-meta">Acquired snapshot · PyArrow {report.metrics.parser_version} · {file.finished_at && <time dateTime={file.finished_at}>{date.format(new Date(file.finished_at))}</time>}</p>
+        <p className="profile-meta">Acquired snapshot using PyArrow {report.metrics.parser_version}, {file.finished_at && <time dateTime={file.finished_at}>{date.format(new Date(file.finished_at))}</time>}</p>
         {file.file_sha256 && <p className="profile-meta checksum">SHA-256 <code>{file.file_sha256}</code></p>}
         {report.metrics.columns.length > 0 && <div className="overflow-x-auto">
           <table>
