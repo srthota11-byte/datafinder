@@ -1,0 +1,28 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": "frontend",
+      "framework": "nextjs",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "catalog",
+          "format": "url",
+          "env": "DATAFINDER_API_ORIGIN"
+        }
+      ]
+    },
+    "catalog": {
+      "root": ".",
+      "framework": "fastapi",
+      "entrypoint": "datafinder.api:app"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": { "service": "frontend" }
+    }
+  ]
+}
