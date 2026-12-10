@@ -1,19 +1,27 @@
 # DataFinder
 
-Phase 1 ingests public dataset metadata from Zenodo and public Figshare into
-PostgreSQL. The schema tracks source identity, observed revisions, field
-provenance and files alongside ingestion runs, outcomes and checkpoints.
-The experiment uses anonymous metadata requests and costs $0.
+Search and compare public research datasets from Zenodo and Figshare. DataFinder shows where metadata came from, records file licensing evidence, and helps you export a reproducible comparison.
 
-[Source feasibility and reuse](docs/SOURCES.md) ·
-[Schema and future API contract](docs/SCHEMA.md) ·
-[Phase 1 results and verification](docs/PHASE1-REPORT.md)
+[Watch the captioned walkthrough](https://github.com/srthota11-byte/datafinder/releases/tag/v0.1.0-preview) · [Run the local demo](#run-the-local-demo) · [Release and data terms](docs/RELEASE.md)
 
-## Phase 4B preview
+- Search by keyword and filter by source and declared file license.
+- Save datasets to browser-local collections and compare two records side by side.
+- Review CSV and Parquet profiles with explicit scan scope. Export comparison JSON and copy loading code for verified files.
 
-The [preview release](https://github.com/srthota11-byte/datafinder/releases/tag/v0.1.0-preview) includes a captioned walkthrough of the four-record read-only demo. The [release guide](docs/RELEASE.md) covers local setup, verification, and rollback. Full-text search remains the default while human relevance evaluation is pending.
+The recorded preview uses four reviewed records. Full-text search is the default. Semantic and hybrid retrieval remain experimental pending human relevance evaluation. DataFinder code and documentation use the [MIT License](LICENSE). Dataset files, models, and dependencies have their own terms.
 
-Project source and documentation use the [MIT License](LICENSE). Dataset metadata, source files, models, and dependencies have their own terms.
+## Run the local demo
+
+Use Docker with Compose from the repository root. This starts a six-record fictional fixture. It needs no provider credentials or model weights.
+
+```sh
+export POSTGRES_DB=datafinder_compose_browser_test
+export POSTGRES_USER=datafinder POSTGRES_PASSWORD=local_dummy
+export DATAFINDER_STACK_MODE=fixture DATAFINDER_WEB_PORT=3450 DATAFINDER_API_PORT=8945
+docker compose -p datafinder-fixture --profile stack up -d --build --wait --wait-timeout 180 frontend
+```
+
+Open [the local demo](http://127.0.0.1:3450). The [local stack guide](docs/LOCAL-STACK.md) covers stop, restart, smoke tests, and native PostgreSQL setup.
 
 ## Phase 4A local release candidate
 
