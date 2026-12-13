@@ -56,7 +56,11 @@ export default async function DatasetPage({params, searchParams}: {
         {dataset.creators?.length ? <span>{list(dataset.creators)}</span> : <span>Creators unknown</span>}
       </div>
       <div className="dataset-actions">
-        {repository && <a className="primary repository-link" href={repository}>View on {sourceName[dataset.source]}</a>}
+        {repository && <a className="primary repository-link" href={repository}>{
+          dataset.source === "gbif" && new URL(repository).host !== "www.gbif.org"
+            ? "View publisher record"
+            : `View on ${sourceName[dataset.source]}`
+        }</a>}
         <RecordActions record={{source: dataset.source, source_record_id: dataset.source_record_id, title: dataset.title}} />
       </div>
     </header>

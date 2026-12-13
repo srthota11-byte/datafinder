@@ -3,6 +3,7 @@
 import re
 from time import perf_counter
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -389,8 +390,46 @@ def reviewed_license(label):
     )
 
 
+# The ingestion adapters keep the provider URL as the catalog identity. Only
+# release-reviewed alternatives can replace it in the public projection.
+PUBLISHER_PATHS = {
+    "ipt.jbrj.gov.br": r"/reflora/resource\?r=[a-zA-Z0-9_-]+",
+    "ipt.saiab.ac.za": r"/resource\?r=[a-zA-Z0-9_-]+",
+    "ipt.vtatlasoflife.org": r"/resource\?r=[a-zA-Z0-9_-]+",
+    "ipt-obis.gbif.us": r"/resource\?r=[a-zA-Z0-9_-]+",
+    "ipt.gbif.us": r"/resource\?r=[a-zA-Z0-9_-]+",
+    "collections.ala.org.au": r"/public/show/dr[0-9]+",
+    "zenodo.org": r"/records/[1-9][0-9]*",
+    "tb.plazi.org": r"/GgServer/summary/[A-Fa-f0-9]{32}",
+}
+
+
+def verified_landing_url(source, source_id, value):
+    if not isinstance(value, str) or not value.isascii():
+        return None
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return None
+    if parts.scheme != "https" or parts.fragment or value != parts.geturl():
+        return None
+    if source == "worldbank" and valid_id(source, source_id) and value == (
+        "https://databank.worldbank.org/metadataglossary/world-development-indicators/series/"
+        + source_id
+    ):
+        return value
+    if source == "gbif":
+        pattern = PUBLISHER_PATHS.get(parts.netloc)
+        path = parts.path + ("?" + parts.query if parts.query else "")
+        if pattern and re.fullmatch(pattern, path):
+            return value
+    return None
+
+
 def public_summary(source, source_id, canonical, license_status="declared"):
-    url = canonical["canonical_url"]
+    url = verified_landing_url(source, source_id, canonical.get("verified_landing_url"))
+    if url is None:
+        url = canonical["canonical_url"]
     if source == "figshare":
         try:
             url = figshare_url(url, source_id)

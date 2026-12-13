@@ -104,11 +104,28 @@ export function repositoryLink(dataset: Dataset) {
       openml: "www.openml.org", worldbank: "data.worldbank.org",
       nasa: "search.earthdata.nasa.gov", gbif: "www.gbif.org",
     };
+    if (url.protocol !== "https:" || url.username || url.password || url.hash || url.port) return null;
+    if (dataset.source === "worldbank" && url.host === "databank.worldbank.org") {
+      const path = `/metadataglossary/world-development-indicators/series/${dataset.source_record_id}`;
+      return url.pathname === path && !url.search ? url.href : null;
+    }
+    if (dataset.source === "gbif" && url.host !== hosts.gbif) {
+      const publisherPaths = new Map([
+        ["ipt.jbrj.gov.br", /^\/reflora\/resource\?r=[a-zA-Z0-9_-]+$/],
+        ["ipt.saiab.ac.za", /^\/resource\?r=[a-zA-Z0-9_-]+$/],
+        ["ipt.vtatlasoflife.org", /^\/resource\?r=[a-zA-Z0-9_-]+$/],
+        ["ipt-obis.gbif.us", /^\/resource\?r=[a-zA-Z0-9_-]+$/],
+        ["ipt.gbif.us", /^\/resource\?r=[a-zA-Z0-9_-]+$/],
+        ["collections.ala.org.au", /^\/public\/show\/dr[0-9]+$/],
+        ["zenodo.org", /^\/records\/[1-9][0-9]*$/],
+        ["tb.plazi.org", /^\/GgServer\/summary\/[A-Fa-f0-9]{32}$/],
+      ]);
+      return publisherPaths.get(url.host)?.test(url.pathname + url.search) ? url.href : null;
+    }
     const allowedQuery = dataset.source === "nasa"
       ? url.pathname === "/search/granules" && url.search === `?p=${dataset.source_record_id}`
       : !url.search;
-    return url.protocol === "https:" && url.host === hosts[dataset.source] && !url.username &&
-      !url.password && allowedQuery && !url.hash ? url.href : null;
+    return url.host === hosts[dataset.source] && allowedQuery ? url.href : null;
   } catch {
     return null;
   }
