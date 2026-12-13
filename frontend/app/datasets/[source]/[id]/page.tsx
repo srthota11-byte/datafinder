@@ -13,7 +13,7 @@ function list(values: string[] | null) {
 }
 
 const identifierName: Record<string, string> = {
-  doi: "DOI", concept_doi: "Concept DOI", concept_record_id: "Concept record ID", related_resource_doi: "Related resource DOI",
+  doi: "DOI", concept_doi: "Concept DOI", concept_record_id: "Concept record ID", related_resource_doi: "Related resource DOI", indicator_code: "Indicator code",
 };
 
 export default async function DatasetPage({params, searchParams}: {
@@ -66,7 +66,13 @@ export default async function DatasetPage({params, searchParams}: {
         <div><dt>Source-reported file access</dt><dd>{accessName[dataset.access]}</dd></div>
         <div><dt>Declared file license</dt><dd>{dataset.file_license_evidence?.label ?? "Unknown"}
           <small aria-label="File license evidence">{licenseState[dataset.file_license_status]}</small></dd></div>
-        <div><dt>Metadata reuse</dt><dd>{dataset.metadata_reuse}</dd></div>
+        <div><dt>Metadata reuse</dt><dd>{dataset.metadata_reuse_url
+          ? <a href={dataset.metadata_reuse_url}>{dataset.metadata_reuse}</a> : dataset.metadata_reuse}</dd></div>
+        {dataset.record_kind && <>
+          <div><dt>Dataset license</dt><dd>{dataset.dataset_license?.label ?? "Unknown"}</dd></div>
+          <div><dt>Metadata visibility</dt><dd>{dataset.access_evidence?.public_metadata ? "Public metadata" : "Unknown"}</dd></div>
+          <div><dt>Suggested citation</dt><dd>{dataset.citation ?? "Unknown"}</dd></div>
+        </>}
         <div><dt>Measured file profile</dt><dd><span className="scope-label">{scope}</span>
           {profiledFile && measured && <small>{profiledFile.file_name}<br />
             {observedCount.format(measured.metrics.observed_rows)} observed rows, {bytes(measured.input_bytes)} in file

@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import catalog
+from .source_ids import PATH_ID, valid_id
 from .schema import engine_for
 from .profiles import profiles_for
 from .portability import PortableExport, SelectionError, create_export, selected_records
@@ -87,8 +88,10 @@ def create_app(engine=None, *, encoder=None):
     def lookup(
         request: Request,
         source: catalog.Source,
-        source_id: Annotated[str, Path(pattern=r"^[1-9][0-9]{0,19}$")],
+        source_id: Annotated[str, Path(pattern=PATH_ID)],
     ):
+        if not valid_id(source, source_id):
+            raise HTTPException(422, "Invalid provider record ID.")
         with request.app.state.engine.connect() as connection:
             connection.execute(text("SET TRANSACTION READ ONLY"))
             result = catalog.detail(connection, source, source_id)
@@ -100,8 +103,10 @@ def create_app(engine=None, *, encoder=None):
     def read_profiles(
         request: Request,
         source: catalog.Source,
-        source_id: Annotated[str, Path(pattern=r"^[1-9][0-9]{0,19}$")],
+        source_id: Annotated[str, Path(pattern=PATH_ID)],
     ):
+        if not valid_id(source, source_id):
+            raise HTTPException(422, "Invalid provider record ID.")
         with request.app.state.engine.connect() as connection:
             connection.execute(text("SET TRANSACTION READ ONLY"))
             result = profiles_for(connection, source, source_id)
@@ -112,8 +117,8 @@ def create_app(engine=None, *, encoder=None):
     @app.get("/v1/portability", response_model=PortableExport)
     def export_portable(
         request: Request,
-        left: Annotated[str, Query(min_length=1, max_length=29)],
-        right: Annotated[str | None, Query(min_length=1, max_length=29)] = None,
+        left: Annotated[str, Query(min_length=1, max_length=75)],
+        right: Annotated[str | None, Query(min_length=1, max_length=75)] = None,
         left_file: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
         right_file: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
     ):

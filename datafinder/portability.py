@@ -11,8 +11,8 @@ from .loading import LoadingGrant, python_loader
 from .profile_contract import FileFormat, ProfileFile, ReportModel
 from .profiles import current_row, profiles_for
 from .schema import ProfileAttempt, ProfileGrant
+from .source_ids import PATH_ID, valid_id
 
-RECORD_KEY = re.compile(r"(zenodo|figshare):([1-9][0-9]{0,19})")
 FILE_KEY = re.compile(r"[A-Za-z0-9-]{1,64}")
 ProfileStatus = Literal[
     "missing",
@@ -31,7 +31,7 @@ class SelectionError(ValueError):
 
 class RecordRef(ReportModel):
     source: Source
-    source_record_id: str = Field(pattern=r"^[1-9][0-9]{0,19}$")
+    source_record_id: str = Field(pattern=PATH_ID)
 
 
 class ProfileOption(ReportModel):
@@ -74,10 +74,10 @@ class PortableExport(ReportModel):
 
 
 def record_ref(value):
-    match = RECORD_KEY.fullmatch(value)
-    if not match:
+    source, _, source_id = value.partition(":")
+    if not valid_id(source, source_id):
         raise SelectionError("Use an exact provider and record ID.")
-    return RecordRef(source=match[1], source_record_id=match[2])
+    return RecordRef(source=source, source_record_id=source_id)
 
 
 def selected_records(left, right=None, left_file=None, right_file=None):
