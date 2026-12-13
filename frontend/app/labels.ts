@@ -1,4 +1,7 @@
-export const sourceName = { figshare: "Figshare", zenodo: "Zenodo" };
+export const sourceName = {
+  figshare: "Figshare", zenodo: "Zenodo", dryad: "Dryad", openml: "OpenML",
+  worldbank: "World Bank Indicator", nasa: "NASA Earthdata Collection", gbif: "GBIF",
+};
 export const accessName: Record<string, string> = {
   open: "Open", restricted: "Restricted", closed: "Closed", embargoed: "Embargoed",
   metadata_only: "Metadata only", external: "External", unknown: "Unknown",

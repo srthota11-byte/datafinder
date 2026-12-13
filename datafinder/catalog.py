@@ -4,10 +4,18 @@ import re
 from time import perf_counter
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_serializer,
+)
 from sqlalchemy import text
 
 from .canonical import SourceDate, doi, figshare_url, Rejection
+from .source_ids import valid_id
 
 from .vector_query import (
     CANDIDATE_DEPTH,
@@ -17,7 +25,7 @@ from .vector_query import (
     vector_literal,
 )
 
-Source = Literal["figshare", "zenodo"]
+Source = Literal["figshare", "zenodo", "dryad", "openml", "worldbank", "nasa", "gbif"]
 Access = Literal[
     "open", "restricted", "closed", "embargoed", "metadata_only", "external", "unknown"
 ]
@@ -49,7 +57,7 @@ class SearchParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
     q: str = Field("", max_length=200)
     ranker: Ranker = "fts"
-    source: list[Source] = Field(default_factory=list, max_length=2)
+    source: list[Source] = Field(default_factory=list, max_length=7)
     access: list[Access] = Field(default_factory=list, max_length=7)
     license: list[License] = Field(default_factory=list, max_length=5)
     format: list[Format] = Field(default_factory=list, max_length=8)
@@ -80,7 +88,7 @@ class DatasetSummary(BaseModel):
     title: str
     description: str | None
     published: SourceDate | None
-    metadata_reuse: Literal["CC0-1.0"]
+    metadata_reuse: str
     file_license_evidence: LicenseEvidence | None
     access: Access
     size_bytes: int | None
@@ -96,6 +104,26 @@ class PublicFile(BaseModel):
 
 
 class DatasetDetail(DatasetSummary):
+    metadata_reuse_url: str | None = None
+    dataset_license: dict[str, str] | None = None
+    citation: str | None = None
+    record_kind: str | None = None
+    access_evidence: dict[str, str | bool] | None = None
+
+    @model_serializer(mode="wrap")
+    def preserve_legacy_detail(self, handler):
+        result = handler(self)
+        if self.record_kind is None:
+            for name in (
+                "metadata_reuse_url",
+                "dataset_license",
+                "citation",
+                "record_kind",
+                "access_evidence",
+            ):
+                result.pop(name, None)
+        return result
+
     file_license_status: Literal[
         "declared",
         "unmapped",
@@ -140,15 +168,31 @@ CURRENT = """
     WHERE NOT EXISTS (
         SELECT 1 FROM revisions newer WHERE newer.dataset_id = r.dataset_id AND newer.ordinal > r.ordinal
     )
-    AND r.canonical->>'metadata_reuse' = 'CC0-1.0'
     AND (
+      (r.canonical->>'metadata_reuse' = 'CC0-1.0' AND d.source_id ~ '^[1-9][0-9]{0,19}$' AND (
         (d.source = 'zenodo' AND r.canonical->>'canonical_url' = 'https://zenodo.org/records/' || d.source_id)
         OR (d.source = 'figshare' AND r.canonical->>'canonical_url' ~ (
             '^https://figshare[.]com/articles/([A-Za-z0-9_.~()-]+/){1,2}' ||
             d.source_id || '(/[1-9][0-9]*)?/?$'
         ) AND r.canonical->>'canonical_url' !~ '/[.]{1,2}/')
+      ))
+      OR (d.source = 'dryad' AND d.source_id ~ '^[1-9][0-9]{0,19}$'
+          AND r.canonical->>'metadata_reuse' = 'CC0-1.0'
+          AND r.canonical->>'canonical_url' ~ '^https://datadryad[.]org/dataset/doi:10[.]5061/dryad[.][a-z0-9.-]+$')
+      OR (d.source = 'openml' AND d.source_id ~ '^[1-9][0-9]{0,19}$'
+          AND r.canonical->>'metadata_reuse' = 'CC BY (OpenML terms)'
+          AND r.canonical->>'canonical_url' = 'https://www.openml.org/d/' || d.source_id)
+      OR (d.source = 'worldbank' AND d.source_id ~ '^[A-Z0-9]+([._-][A-Z0-9]+)*$'
+          AND r.canonical->>'metadata_reuse' = 'World Bank API terms'
+          AND r.canonical->>'canonical_url' = 'https://data.worldbank.org/indicator/' || d.source_id)
+      OR (d.source = 'nasa' AND d.source_id ~ '^C[0-9]+-[A-Z0-9_]+$'
+          AND r.canonical->>'metadata_reuse' = 'NASA Earthdata use guidance'
+          AND r.canonical->>'canonical_url' = 'https://search.earthdata.nasa.gov/search/granules?p=' || d.source_id)
+      OR (d.source = 'gbif' AND d.source_id ~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+          AND r.canonical->>'metadata_reuse' = 'GBIF publisher attribution'
+          AND r.canonical->>'canonical_url' = 'https://www.gbif.org/dataset/' || d.source_id)
     )
-    AND d.source_id ~ '^[1-9][0-9]{0,19}$'
+    AND NOT coalesce((r.canonical->>'withdrawn')::boolean, false)
 """
 
 TEXT_FIELDS = {
@@ -167,7 +211,9 @@ SORT_SQL = {
 
 
 def identifier_for(query):
-    if re.fullmatch(r"[1-9][0-9]{0,19}", query):
+    if any(valid_id(source, query) for source in ("zenodo", "nasa", "gbif")) or (
+        "." in query and valid_id("worldbank", query)
+    ):
         return "id", query
     bare = re.sub(
         r"^(?:doi:\s*|https?://(?:dx\.)?doi\.org/)",
@@ -491,9 +537,26 @@ def detail(connection, source, source_id):
             key: value
             for key, value in (metadata.get("identifiers") or {}).items()
             if key
-            in {"doi", "concept_doi", "concept_record_id", "related_resource_doi"}
+            in {
+                "doi",
+                "concept_doi",
+                "concept_record_id",
+                "related_resource_doi",
+                "indicator_code",
+            }
         },
         documentation_signals=metadata.get("documentation"),
+        **{
+            name: metadata.get(name)
+            for name in (
+                "metadata_reuse_url",
+                "dataset_license",
+                "citation",
+                "record_kind",
+                "access_evidence",
+            )
+            if name in metadata and "record_kind" in metadata
+        },
         files=None
         if raw_files is None
         else [

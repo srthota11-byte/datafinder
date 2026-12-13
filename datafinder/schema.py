@@ -31,7 +31,7 @@ class Dataset(Base):
     __table_args__ = (UniqueConstraint("source", "source_id"),)
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     source: Mapped[str] = mapped_column(String(12))
-    source_id: Mapped[str] = mapped_column(String(20))
+    source_id: Mapped[str] = mapped_column(String(64))
 
 
 class Revision(Base):
@@ -112,9 +112,10 @@ class Outcome(Base):
     )
     page: Mapped[int] = mapped_column(Integer, primary_key=True)
     position: Mapped[int] = mapped_column(Integer, primary_key=True)
-    source_id: Mapped[str | None] = mapped_column(String(20))
+    source_id: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(12))
     reason: Mapped[str | None] = mapped_column(String(64))
+    match_evidence: Mapped[dict | None] = mapped_column(JSONB)
     revision_id: Mapped[int | None] = mapped_column(ForeignKey("revisions.id"))
 
 
@@ -126,7 +127,7 @@ class Attempt(Base):
     sequence: Mapped[int] = mapped_column(Integer, primary_key=True)
     page: Mapped[int]
     operation: Mapped[str] = mapped_column(String(12))
-    source_id: Mapped[str | None] = mapped_column(String(20))
+    source_id: Mapped[str | None] = mapped_column(String(64))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     result: Mapped[str] = mapped_column(String(64), default="unconfirmed")
 

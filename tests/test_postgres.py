@@ -58,7 +58,7 @@ def revision_state(engine):
 def test_clean_migration_uniqueness_foreign_keys_and_vector(engine):
     with engine.connect() as connection:
         assert (
-            connection.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
+            connection.scalar(text("SELECT version_num FROM alembic_version")) == "0006"
         )
         assert connection.scalar(
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")

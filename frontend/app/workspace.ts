@@ -1,4 +1,13 @@
-export type Provider = "zenodo" | "figshare";
+const providerIds = {
+  zenodo: /^[1-9][0-9]{0,19}$/,
+  figshare: /^[1-9][0-9]{0,19}$/,
+  dryad: /^[1-9][0-9]{0,19}$/,
+  openml: /^[1-9][0-9]{0,19}$/,
+  worldbank: /^[A-Z0-9]+(?:[._-][A-Z0-9]+)*$/,
+  nasa: /^C[0-9]+-[A-Z0-9_]+$/,
+  gbif: /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/,
+};
+export type Provider = keyof typeof providerIds;
 export type RecordRef = { source: Provider; source_record_id: string };
 export type SavedRecord = RecordRef & { title: string };
 export type Collection = { id: string; name: string; records: SavedRecord[] };
@@ -15,8 +24,10 @@ export function refKey(ref: RecordRef) {
 }
 
 export function parseRef(key: string) {
-  const match = /^(zenodo|figshare):([1-9][0-9]{0,19})$/.exec(key);
-  return match && { source: match[1] as Provider, source_record_id: match[2] };
+  const [source, id, extra] = key.split(":");
+  if (extra !== undefined || !id || id.length > 64 || id.trim() !== id ||
+      !Object.hasOwn(providerIds, source) || !providerIds[source as Provider].test(id)) return null;
+  return { source: source as Provider, source_record_id: id };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

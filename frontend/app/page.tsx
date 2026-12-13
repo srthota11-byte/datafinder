@@ -130,7 +130,7 @@ export default async function Home({searchParams}: {searchParams: Promise<Query>
     <main id="main" className="frame catalog-screen">
       <section className="intro" aria-labelledby="headline">
         <h1 id="headline">Find a public dataset</h1>
-        <p>Search the Zenodo and Figshare catalog by topic, DOI, or record ID.</p>
+        <p>Search seven public catalogs by topic, DOI, or record ID.</p>
       </section>
       <Form key={params.toString()} action="/" className="catalog-grid">
         <div className="search-row">
@@ -144,7 +144,8 @@ export default async function Home({searchParams}: {searchParams: Promise<Query>
           <div className="filter-head"><h2 id="filter-title">Filters</h2><Link href="/">Clear all</Link></div>
           <div className="filter-common">
             <label className="field">Source<select name="source" defaultValue={first(values, "source")}>
-              <option value="">All sources</option><option value="zenodo">Zenodo</option><option value="figshare">Figshare</option>
+              <option value="">All sources</option>
+              {Object.entries(sourceName).map(([source, label]) => <option key={source} value={source}>{label}</option>)}
             </select></label>
             <div className="filter-field">
               <label className="field"><span className="filter-long">Source-reported file access</span><span className="filter-short">File access</span><select aria-label="Source-reported file access" name="access" defaultValue={first(values, "access")}>

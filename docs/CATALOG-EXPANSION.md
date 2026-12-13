@@ -1,5 +1,7 @@
 # Path to a 1,000-record catalog
 
+See the [five-source expansion report](CATALOG-EXPANSION-REPORT.md) for the later local import and review batch.
+
 Phase 2A uses the 79-record pilot. Current ingestion still caps at five
 listing pages and 120 HTTP attempts per source and scope. Expansion requires
 a separate ingestion milestone.

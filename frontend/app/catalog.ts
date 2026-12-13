@@ -1,6 +1,8 @@
 import "server-only";
 
-export type Source = "figshare" | "zenodo";
+import { parseRef, type Provider } from "./workspace";
+
+export type Source = Provider;
 export type Query = Record<string, string | string[] | undefined>;
 
 interface SourceDate { value: string; precision: string }
@@ -28,6 +30,11 @@ export interface SearchHit extends Dataset {
 export interface SearchPage { items: SearchHit[]; total: number; page: number; page_size: number }
 
 export interface DatasetDetail extends Dataset {
+  metadata_reuse_url?: string | null;
+  dataset_license?: { label: string; url?: string } | null;
+  citation?: string | null;
+  record_kind?: string | null;
+  access_evidence?: Record<string, string | boolean> | null;
   file_license_status: "declared" | "unmapped" | "unknown" | "unresolved" | "non_comparable" | "confirmed_contradiction";
   creators: string[] | null;
   publisher: string | null;
@@ -81,7 +88,7 @@ export async function searchCatalog(params: URLSearchParams): Promise<SearchPage
 }
 
 export async function getDataset(source: string, id: string): Promise<DatasetDetail | null> {
-  if (!["zenodo", "figshare"].includes(source) || !/^[1-9][0-9]{0,19}$/.test(id)) return null;
+  if (!parseRef(`${source}:${id}`)) return null;
   const response = await request(`/v1/datasets/${source}/${id}`);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("catalog_unavailable");
@@ -92,9 +99,16 @@ export function repositoryLink(dataset: Dataset) {
   if (!dataset.canonical_url) return null;
   try {
     const url = new URL(dataset.canonical_url);
-    const host = dataset.source === "zenodo" ? "zenodo.org" : "figshare.com";
-    return url.protocol === "https:" && url.host === host && !url.username &&
-      !url.password && !url.search && !url.hash ? url.href : null;
+    const hosts: Record<Source, string> = {
+      zenodo: "zenodo.org", figshare: "figshare.com", dryad: "datadryad.org",
+      openml: "www.openml.org", worldbank: "data.worldbank.org",
+      nasa: "search.earthdata.nasa.gov", gbif: "www.gbif.org",
+    };
+    const allowedQuery = dataset.source === "nasa"
+      ? url.pathname === "/search/granules" && url.search === `?p=${dataset.source_record_id}`
+      : !url.search;
+    return url.protocol === "https:" && url.host === hosts[dataset.source] && !url.username &&
+      !url.password && allowedQuery && !url.hash ? url.href : null;
   } catch {
     return null;
   }
@@ -156,7 +170,7 @@ export interface ProfileFile {
 }
 
 export async function getProfiles(source: string, id: string): Promise<ProfileFile[] | null> {
-  if (!["zenodo", "figshare"].includes(source) || !/^[1-9][0-9]{0,19}$/.test(id)) return null;
+  if (!parseRef(`${source}:${id}`)) return null;
   try {
     const response = await request(`/v1/datasets/${source}/${id}/profiles`);
     if (!response.ok) return null;

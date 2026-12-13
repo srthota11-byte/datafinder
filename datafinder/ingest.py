@@ -15,7 +15,7 @@ from .schema import Attempt, Audit, Checkpoint, Dataset, File, Outcome, Revision
 
 MAPPER_VERSION = 1
 LOCK_NAMESPACE = 1162105158
-SOURCE_LOCK_IDS = {"zenodo": 1, "figshare": 2}
+SOURCE_LOCK_IDS = {"zenodo": 1, "figshare": 2, "expansion": 3}
 
 
 def utc_now():
@@ -344,6 +344,11 @@ def summary(engine, source, scope):
                     "status": outcome.status,
                     "reason": outcome.reason,
                     "sha256": revision.content_hash if revision else None,
+                    **(
+                        {"match_evidence": outcome.match_evidence}
+                        if outcome.match_evidence
+                        else {}
+                    ),
                 }
             )
             if revision:
