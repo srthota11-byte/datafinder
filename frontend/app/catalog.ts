@@ -105,6 +105,8 @@ export function repositoryLink(dataset: Dataset) {
       zenodo: "zenodo.org", figshare: "figshare.com", dryad: "datadryad.org",
       openml: "www.openml.org", worldbank: "data.worldbank.org",
       nasa: "search.earthdata.nasa.gov", gbif: "www.gbif.org",
+      uci: "archive.ics.uci.edu", harvard: "dataverse.harvard.edu", cern: "opendata.cern.ch",
+      census: "api.census.gov", pangaea: "doi.pangaea.de", hydroshare: "www.hydroshare.org",
     };
     if (url.protocol !== "https:" || url.username || url.password || url.hash || url.port) return null;
     if (dataset.source === "worldbank" && url.host === "databank.worldbank.org") {
@@ -123,6 +125,22 @@ export function repositoryLink(dataset: Dataset) {
         ["tb.plazi.org", /^\/GgServer\/summary\/[A-Fa-f0-9]{32}$/],
       ]);
       return publisherPaths.get(url.host)?.test(url.pathname + url.search) ? url.href : null;
+    }
+    if (dataset.source === "harvard") {
+      return url.host === hosts.harvard && url.pathname === "/dataset.xhtml" &&
+        url.search === `?persistentId=doi:10.7910/DVN/${dataset.source_record_id}` ? url.href : null;
+    }
+    const newPaths: Partial<Record<Source, string>> = {
+      cern: `/record/${dataset.source_record_id}`,
+      census: `/data/${dataset.source_record_id.replaceAll(".", "/")}.html`,
+      pangaea: `/10.1594/PANGAEA.${dataset.source_record_id}`,
+      hydroshare: `/resource/${dataset.source_record_id}/`,
+    };
+    const expectedPath = newPaths[dataset.source];
+    if (expectedPath && url.pathname !== expectedPath) return null;
+    if (dataset.source === "uci") {
+      const match = url.pathname.match(/^\/dataset\/([1-9][0-9]*)(?:\/[a-zA-Z0-9+_-]+)?$/);
+      if (match?.[1] !== dataset.source_record_id) return null;
     }
     const allowedQuery = dataset.source === "nasa"
       ? url.pathname === "/search/granules" && url.search === `?p=${dataset.source_record_id}`

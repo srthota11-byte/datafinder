@@ -15,6 +15,7 @@ from pydantic import (
 )
 from sqlalchemy import text
 
+from .broad_sources import searchable_sources_sql
 from .canonical import Rejection, SourceDate, doi, figshare_url
 from .source_ids import valid_id
 from .vector_query import (
@@ -25,7 +26,21 @@ from .vector_query import (
     vector_literal,
 )
 
-Source = Literal["figshare", "zenodo", "dryad", "openml", "worldbank", "nasa", "gbif"]
+Source = Literal[
+    "figshare",
+    "zenodo",
+    "dryad",
+    "openml",
+    "worldbank",
+    "nasa",
+    "gbif",
+    "uci",
+    "harvard",
+    "cern",
+    "census",
+    "pangaea",
+    "hydroshare",
+]
 Access = Literal[
     "open", "restricted", "closed", "embargoed", "metadata_only", "external", "unknown"
 ]
@@ -57,7 +72,7 @@ class SearchParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
     q: str = Field("", max_length=200)
     ranker: Ranker = "fts"
-    source: list[Source] = Field(default_factory=list, max_length=7)
+    source: list[Source] = Field(default_factory=list, max_length=13)
     access: list[Access] = Field(default_factory=list, max_length=7)
     license: list[License] = Field(default_factory=list, max_length=5)
     format: list[Format] = Field(default_factory=list, max_length=8)
@@ -165,7 +180,8 @@ class Health(BaseModel):
 
 
 # A newer revision disqualifies the old one even when the newer value fails a filter.
-CURRENT = """
+CURRENT = (
+    """
     FROM datasets d JOIN revisions r ON r.dataset_id = d.id
     WHERE NOT EXISTS (
         SELECT 1 FROM revisions newer WHERE newer.dataset_id = r.dataset_id AND newer.ordinal > r.ordinal
@@ -193,9 +209,13 @@ CURRENT = """
       OR (d.source = 'gbif' AND d.source_id ~ '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
           AND r.canonical->>'metadata_reuse' = 'GBIF publisher attribution'
           AND r.canonical->>'canonical_url' = 'https://www.gbif.org/dataset/' || d.source_id)
+"""
+    + searchable_sources_sql()
+    + """
     )
     AND NOT coalesce((r.canonical->>'withdrawn')::boolean, false)
 """
+)
 
 TEXT_FIELDS = {
     "title": "r.canonical->>'title'",
@@ -213,9 +233,10 @@ SORT_SQL = {
 
 
 def identifier_for(query):
-    if any(valid_id(source, query) for source in ("zenodo", "nasa", "gbif")) or (
-        "." in query and valid_id("worldbank", query)
-    ):
+    if any(
+        valid_id(source, query)
+        for source in ("zenodo", "nasa", "gbif", "census", "hydroshare")
+    ) or ("." in query and valid_id("worldbank", query)):
         return "id", query
     bare = re.sub(
         r"^(?:doi:\s*|https?://(?:dx\.)?doi\.org/)",
@@ -457,9 +478,14 @@ def verified_landing_url(source, source_id, value):
         return None
     if parts.scheme != "https" or parts.fragment or value != parts.geturl():
         return None
-    if source == "worldbank" and valid_id(source, source_id) and value == (
-        "https://databank.worldbank.org/metadataglossary/world-development-indicators/series/"
-        + source_id
+    if (
+        source == "worldbank"
+        and valid_id(source, source_id)
+        and value
+        == (
+            "https://databank.worldbank.org/metadataglossary/world-development-indicators/series/"
+            + source_id
+        )
     ):
         return value
     if source == "gbif":

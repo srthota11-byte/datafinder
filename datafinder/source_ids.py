@@ -6,6 +6,12 @@ NUMERIC_ID = r"[1-9][0-9]{0,19}"
 ID_PATTERNS = {
     "zenodo": NUMERIC_ID,
     "figshare": NUMERIC_ID,
+    "uci": NUMERIC_ID,
+    "harvard": r"[A-Z0-9]{6}",
+    "cern": NUMERIC_ID,
+    "census": r"[0-9]{4}(?:[.][a-z0-9_-]+)+",
+    "pangaea": NUMERIC_ID,
+    "hydroshare": r"[a-f0-9]{32}",
     "dryad": NUMERIC_ID,
     "openml": NUMERIC_ID,
     "worldbank": r"[A-Z0-9]+(?:[._-][A-Z0-9]+)*",

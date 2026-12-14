@@ -1,5 +1,8 @@
 export const sourceName = {
   figshare: "Figshare", zenodo: "Zenodo", dryad: "Dryad", openml: "OpenML",
+  uci: "UCI Machine Learning Repository", harvard: "Harvard Dataverse",
+  cern: "CERN Open Data", census: "U.S. Census Bureau", pangaea: "PANGAEA",
+  hydroshare: "HydroShare",
   worldbank: "World Bank Indicator", nasa: "NASA Earthdata Collection", gbif: "GBIF",
 };
 export const accessName: Record<string, string> = {

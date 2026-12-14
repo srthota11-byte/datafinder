@@ -14,6 +14,8 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from .broad_sources import POLICIES as BROAD_POLICIES
+from .broad_sources import discover
 from .expansion import TARGETS, expansion
 from .ingest import ingest, summary
 from .providers import PROVIDERS, REQUEST_TIMEOUT, Limits
@@ -28,7 +30,10 @@ def parse_arguments():
     for name in ("ingest", "summary"):
         subcommand = commands.add_parser(name)
         subcommand.add_argument(
-            "source", choices=PROVIDERS if name == "ingest" else (*PROVIDERS, *TARGETS)
+            "source",
+            choices=PROVIDERS
+            if name == "ingest"
+            else (*PROVIDERS, *TARGETS, "datacite"),
         )
         subcommand.add_argument("--scope", required=True, help="Local run label")
         subcommand.add_argument(
@@ -44,7 +49,14 @@ def parse_arguments():
     expanded = commands.add_parser(
         "expand", help="Import eligible public metadata into a disposable local catalog"
     )
+    discovery = commands.add_parser(
+        "discover", help="Prepare a local metadata review shortlist"
+    )
+    discovery.add_argument("source", choices=BROAD_POLICIES)
+    discovery.add_argument("--scope", required=True)
+    discovery.add_argument("--output", type=Path, required=True)
     expanded.add_argument("source", choices=TARGETS)
+    expanded.add_argument("--review-manifest", type=Path)
     expanded.add_argument("--scope", required=True)
     expanded.add_argument("--live", action="store_true", required=True)
     expanded.add_argument(
@@ -72,6 +84,10 @@ def parse_arguments():
     )
     expanded.add_argument("--output", type=Path)
     args = parser.parse_args()
+    if args.command == "expand" and (args.source in BROAD_POLICIES) != bool(
+        args.review_manifest
+    ):
+        parser.error("the new sources require --review-manifest")
     if (
         args.command == "expand"
         and args.target is not None
@@ -105,6 +121,17 @@ def emit(result, output):
     with NamedTemporaryFile("w", dir=output.parent, delete=False) as temporary:
         temporary.write(encoded)
     os.replace(temporary.name, output)
+    if "shortlist" in result:
+        print(
+            json.dumps(
+                {
+                    "source": result["source"],
+                    "shortlisted": len(result["shortlist"]),
+                    "requests": result["attempt_count"],
+                }
+            )
+        )
+        return
     fields = [
         "source",
         "status",
@@ -134,10 +161,16 @@ def main():
         print("invalid_database_configuration", file=sys.stderr)
         return 2
     try:
-        if args.command == "expand":
+        if args.command in ("expand", "discover"):
+            broad = args.command == "discover" or args.review_manifest is not None
             url = engine.url
             if (
-                url.database != "datafinder_catalog_expansion"
+                url.database
+                != (
+                    "datafinder_catalog_broad"
+                    if broad
+                    else "datafinder_catalog_expansion"
+                )
                 or url.host not in (None, "localhost", "127.0.0.1", "::1")
                 or url.query.keys() - {"host", "port"}
                 or (
@@ -154,12 +187,12 @@ def main():
                 )
                 if not local_connection:
                     raise ValueError("disposable_local_database_required")
-        if args.command in ("ingest", "expand"):
+        if args.command in ("ingest", "expand", "discover"):
             with httpx.Client(
                 headers={
                     "User-Agent": (
                         "DataFinder/0.2 (https://github.com/srthota11-byte/datafinder)"
-                        if args.command == "expand"
+                        if args.command in ("expand", "discover")
                         else USER_AGENT
                     ),
                     "Accept": "application/json",
@@ -168,12 +201,16 @@ def main():
                 timeout=REQUEST_TIMEOUT,
                 follow_redirects=False,
             ) as client:
+                if args.command == "discover":
+                    result = discover(engine, args.source, args.scope, client)
+                    emit(result, args.output)
+                    return 0 if result["shortlist"] else 1
                 if args.command == "expand":
                     limits = SimpleNamespace(
                         pages=args.pages,
                         page_size=args.page_size,
                         request_cap=args.request_cap,
-                        target=args.target or TARGETS[args.source],
+                        target=args.target or (25 if broad else TARGETS[args.source]),
                         query=args.query,
                         audit_count=args.audit_count,
                         refresh=args.refresh,
@@ -186,6 +223,7 @@ def main():
                         limits,
                         client,
                         pause_after_page=args.pause_after_page,
+                        review_manifest=args.review_manifest,
                     )
                 else:
                     ingest(

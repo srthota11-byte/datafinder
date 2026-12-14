@@ -8,6 +8,8 @@ from urllib.parse import quote
 
 from sqlalchemy import select
 
+from .broad_sources import POLICIES as BROAD_POLICIES
+from .broad_sources import reviewed_record
 from .canonical import DatasetMetadata, Rejection
 from .expansion_sources import (
     DRYAD_BASE,
@@ -23,7 +25,14 @@ from .providers import Network, RequestFailure
 from .schema import Audit, Checkpoint, Outcome, Revision, Run
 from .source_ids import valid_id
 
-TARGETS = {"dryad": 250, "openml": 250, "worldbank": 200, "nasa": 150, "gbif": 150}
+TARGETS = {
+    "dryad": 250,
+    "openml": 250,
+    "worldbank": 200,
+    "nasa": 150,
+    "gbif": 150,
+    **dict.fromkeys(BROAD_POLICIES, 30),
+}
 
 
 def canonicalize(source, raw, endpoint):
@@ -75,10 +84,21 @@ def expansion(
     *,
     pause_after_page=None,
     network_factory=Network,
+    review_manifest=None,
 ):
     from .freeze import catalog_rows
 
     config = {**vars(limits), "mapper": 1}
+    reviewed = None
+    if review_manifest is not None:
+        manifest = review_manifest.read_bytes()
+        config["review_manifest"] = hashlib.sha256(manifest).hexdigest()
+        reviewed = json.loads(manifest)
+        if (
+            not isinstance(reviewed, list)
+            or len(reviewed) > limits.pages * limits.page_size
+        ):
+            raise ValueError("invalid_review_manifest")
     with source_writer(engine, "expansion") as session:
         run = session.scalar(select(Run).filter_by(source=source, scope=scope))
         if run is None:
@@ -111,7 +131,7 @@ def expansion(
         target = limits.target
         added = len([pair for pair in identities if pair[0] == source])
         network = network_factory(
-            client, PACES[source], RequestJournal(session, run, limits)
+            client, PACES.get(source, 1.2), RequestJournal(session, run, limits)
         )
         started = time.monotonic()
         run.status, run.stop_reason = "running", None
@@ -121,9 +141,13 @@ def expansion(
                 page = checkpoint.next_page
                 if pause_after_page is not None and page > pause_after_page:
                     raise KeyboardInterrupt
-                rows, endpoint = page_rows(
-                    source, network, page, limits.page_size, limits.query
-                )
+                if reviewed is None:
+                    rows, endpoint = page_rows(
+                        source, network, page, limits.page_size, limits.query
+                    )
+                else:
+                    start = (page - 1) * limits.page_size
+                    rows, endpoint = reviewed[start : start + limits.page_size], None
                 if not isinstance(rows, list) or len(rows) > limits.page_size:
                     raise RequestFailure("invalid_listing")
                 candidates = []
@@ -137,9 +161,19 @@ def expansion(
                             raw, record_endpoint = openml_detail(
                                 network, page, raw, identities, limits.query
                             )
-                        item = canonicalize(source, raw, record_endpoint)
+                        item = (
+                            canonicalize(source, raw, record_endpoint)
+                            if reviewed is None
+                            else reviewed_record(source, raw)
+                        )
                     except Rejection as error:
                         candidates.append((position, None, str(error)))
+                    except (KeyError, TypeError, AttributeError):
+                        if reviewed is None:
+                            raise
+                        candidates.append(
+                            (position, None, "invalid_review_manifest_row")
+                        )
                     else:
                         candidates.append((position, item, None))
                 for position, item, reason in candidates:
