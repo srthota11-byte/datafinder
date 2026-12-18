@@ -6,14 +6,30 @@ from hashlib import sha256
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
+from pydantic import ValidationError
 
-from .catalog import DETAIL, public_profile_attempts, reviewed_license
+from .catalog import DETAIL, reviewed_license
 from .profile_acquire import ProfileFailure
 from .profile_contract import PARSER_RECIPE, CompletedProfile, ProfileFile, ProfileList
 from .profile_runtime import parse_staged
 from .schema import ProfileAttempt, Revision
 
-PUBLIC_ATTEMPTS = text(public_profile_attempts(":dataset_id", ":revision_id"))
+PUBLIC_ATTEMPTS = text("""
+    SELECT current.id AS current_revision, attempt.*
+    FROM revisions current
+    CROSS JOIN LATERAL (
+        SELECT DISTINCT ON (p.file_id) p.file_id, p.file_name, p.file_format, p.source_version,
+            p.file_sha256, p.status, p.revision_id, p.started_at, p.finished_at, p.report, g.attestation
+        FROM profile_attempts p JOIN revisions r ON r.id = p.revision_id
+        LEFT JOIN profile_grants g ON g.attempt_id = p.id
+        WHERE r.dataset_id = current.dataset_id
+        ORDER BY p.file_id, (p.revision_id = current.id) DESC, r.ordinal DESC,
+                 p.started_at DESC, p.id DESC
+        LIMIT 12
+    ) AS attempt
+    WHERE current.id = ANY(:revision_ids)
+    ORDER BY current.id, attempt.file_id
+""")
 
 
 def now():
@@ -34,17 +50,23 @@ def approve_binding(connection, approval):
         raise ProfileFailure("record_unavailable")
     canonical = row.canonical
     license_data = canonical.get("license") or {}
-    if (
-        row.license_status != "declared"
-        or canonical.get("access") != "open"
-        or reviewed_license(license_data.get("label") or "") != approval.permission
-    ):
+    if approval.source == "zenodo":
+        rights_confirmed = (
+            row.license_status == "declared"
+            and canonical.get("access") == "open"
+            and reviewed_license(license_data.get("label") or "") == approval.permission
+        )
+    else:
+        rights_confirmed = can_use_named_file(canonical, row.license_status)
+    if not rights_confirmed:
         raise ProfileFailure("file_rights_unresolved")
     if (
         canonical.get("identifiers", {}).get("doi") != approval.record_doi
         or canonical.get("canonical_url") != approval.landing_page
         or (
-            canonical.get("version") and canonical["version"] != approval.source_version
+            approval.source == "zenodo"
+            and canonical.get("version")
+            and canonical["version"] != approval.source_version
         )
     ):
         raise ProfileFailure("source_version_mismatch")
@@ -172,24 +194,73 @@ def execute(
     return row, False
 
 
+def can_use_named_file(canonical, license_status):
+    return (
+        canonical.get("access") in {None, "unknown", "open"}
+        and not canonical.get("license")
+        and license_status == "declared"
+    )
+
+
+def matches_named_grant(
+    grant, source, record_id, landing, identifier, checksum, report
+):
+    citation = grant.attribution
+    return (
+        source in {"uci", "hydroshare"}
+        and citation.source == source
+        and citation.record_id == record_id
+        and citation.source_landing == landing
+        and citation.version_doi == identifier
+        and grant.checksum_sha256 == checksum
+        and grant.options.mode == report.metrics.scope
+        and grant.options.limits == report.limits
+    )
+
+
+def project_profile(row, current):
+    data = dict(row)
+    attestation = data.pop("attestation")
+    revision = data.pop("current_revision")
+    source = current.source
+    named_file = source in {"uci", "hydroshare"}
+    eligible = current.license_status == "declared" and current.canonical.get("access") == "open"
+    if named_file:
+        eligible = False
+        if attestation and row.report and can_use_named_file(current.canonical, current.license_status):
+            from .loading import LoadingGrant
+
+            try:
+                grant = LoadingGrant.model_validate(attestation)
+                report = CompletedProfile.model_validate(row.report)
+            except ValidationError:
+                pass
+            else:
+                eligible = matches_named_grant(
+                    grant, source, current.source_id, current.canonical["canonical_url"],
+                    current.canonical["identifiers"].get("doi"), row.file_sha256, report,
+                )
+    if row.revision_id != revision or (not eligible and (row.status == "completed" or not named_file)):
+        data["status"], data["report"] = "stale", None
+    elif row.status != "completed":
+        data["report"] = None
+    return ProfileFile.model_validate(data)
+
+
+def profiles_by_revision(connection, revisions):
+    """Read the latest public attempt per file and apply the same gate to every surface."""
+    files = {revision: [] for revision in revisions}
+    if revisions:
+        rows = connection.execute(PUBLIC_ATTEMPTS, {"revision_ids": list(revisions)}).mappings()
+        for row in rows:
+            revision = row.current_revision
+            files[revision].append(project_profile(row, revisions[revision]))
+    return files
+
+
 def profiles_for(connection, source, record_id):
     current = current_row(connection, source, record_id)
     if current is None:
         return None
-    rows = connection.execute(
-        PUBLIC_ATTEMPTS,
-        {"dataset_id": current.dataset_id, "revision_id": current.revision_id},
-    ).mappings()
-    files = []
-    for row in rows:
-        data = dict(row)
-        if (
-            row.revision_id != current.revision_id
-            or current.license_status != "declared"
-            or current.canonical.get("access") != "open"
-        ):
-            data["status"], data["report"] = "stale", None
-        elif row.status != "completed":
-            data["report"] = None
-        files.append(ProfileFile.model_validate(data))
-    return ProfileList(files=files)
+    revision = current.revision_id
+    return ProfileList(files=profiles_by_revision(connection, {revision: current})[revision])

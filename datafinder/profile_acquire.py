@@ -2,16 +2,19 @@
 
 import hashlib
 import os
+import re
 import stat
 import time
 from datetime import date
 from pathlib import Path
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 
+from .broad_sources import matching_landing
+from .source_ids import valid_id
 from .profile_contract import FileFormat, PUBLIC_NAME
 from .providers import retry_delay
 
@@ -28,24 +31,43 @@ class ProfileFailure(Exception):
         self.code = code
 
 
+def matches_citation(source, record_id, landing, identifier):
+    if not valid_id(source, record_id):
+        return False
+    if source == "zenodo":
+        return (
+            landing == f"{ZENODO}/records/{record_id}"
+            and identifier == f"10.5281/zenodo.{record_id}"
+        )
+    if source == "uci":
+        return matching_landing(source, record_id, landing) and bool(
+            re.fullmatch(r"10[.]24432/[a-z0-9]+", identifier)
+        )
+    if source == "hydroshare":
+        return (
+            matching_landing(source, record_id, landing)
+            and identifier == f"10.4211/hs.{record_id}"
+        )
+    return False
+
+
 class ApprovedFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
     approval_id: str = Field(pattern=r"^[a-z0-9-]{1,64}$")
-    source: Literal["zenodo"]
-    record_id: str = Field(pattern=r"^[1-9][0-9]{0,19}$")
+    source: Literal["zenodo", "uci", "hydroshare"]
+    record_id: str = Field(min_length=1, max_length=64)
     revision_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     landing_page: str
     record_doi: str
     source_version: str | None = Field(max_length=120)
-    file_id: str = Field(
-        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-    )
+    file_id: str = Field(pattern=r"^[a-z0-9-]{1,64}$")
+    file_path: str | None = Field(default=None, max_length=450)
     file_name: str = Field(pattern=PUBLIC_NAME)
     file_format: FileFormat
     declared_bytes: int | None = Field(ge=1)
     declared_type_basis: Literal["provider_type", "documented_file_extension"]
     provider_checksum: str | None = Field(
-        pattern=r"^(md5:[0-9a-f]{32}|sha256:[0-9a-f]{64})$"
+        pattern=r"^(md5:[0-9a-f]{32}|s3-single-part:[0-9a-f]{32}|sha256:[0-9a-f]{64})$"
     )
     approved_on: date
     permission: Literal["CC-BY-4.0", "CC0-1.0"]
@@ -63,11 +85,35 @@ class ApprovedFile(BaseModel):
             "CC0-1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
         }
         if (
-            self.landing_page != f"{ZENODO}/records/{self.record_id}"
-            or self.record_doi != f"10.5281/zenodo.{self.record_id}"
+            not matches_citation(
+                self.source, self.record_id, self.landing_page, self.record_doi
+            )
             or self.license_url != expected_license[self.permission]
             or Path(self.file_name).suffix.lower() != "." + self.file_format
         ):
+            raise ValueError("approval_must_bind_a_supported_file_version")
+        if self.source == "zenodo":
+            valid_file = self.file_path is None and re.fullmatch(
+                r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", self.file_id
+            )
+        elif self.source == "uci":
+            valid_file = (
+                self.source_version
+                and self.file_path is None
+                and (self.file_id, self.file_name) == ("data-csv", "data.csv")
+            )
+        else:
+            parts = (self.file_path or "").split("/")
+            valid_file = (
+                self.source_version
+                and self.provider_checksum
+                and self.declared_bytes
+                and all(re.fullmatch(PUBLIC_NAME, part) for part in parts)
+                and parts[-1] == self.file_name
+                and hashlib.sha256(self.file_path.encode()).hexdigest()[:32]
+                == self.file_id
+            )
+        if not valid_file:
             raise ValueError("approval_must_bind_a_supported_file_version")
         return self
 
@@ -85,11 +131,52 @@ def detect_format(name):
     return suffix[1:]
 
 
+def download_location(entry):
+    filename = quote(entry.file_name, safe="")
+    if entry.source == "uci":
+        return f"https://archive.ics.uci.edu/static/public/{entry.record_id}/data.csv"
+    if entry.source == "hydroshare":
+        path = quote(entry.file_path, safe="/")
+        return (
+            f"https://www.hydroshare.org/django_irods/rest_download/{entry.record_id}/data/contents/{path}"
+            "?url_download=False&zipped=False&aggregation=False"
+        )
+    return f"{ZENODO}/api/records/{entry.record_id}/files/{filename}/content"
+
+
 def verify_destination(entry, url):
+    if entry.source != "zenodo" and url == download_location(entry):
+        return
     try:
         dest = urlsplit(url)
     except ValueError:
         raise ProfileFailure("blocked_destination") from None
+    if entry.source == "hydroshare":
+        expected = (
+            f"/hydroshare-403701-prod-cloud-native-published/{entry.record_id}/data/contents/"
+            + quote(entry.file_path, safe="/")
+        )
+        signed = parse_qs(dest.query)
+        required = {
+            "X-Amz-Algorithm",
+            "X-Amz-Credential",
+            "X-Amz-Date",
+            "X-Amz-Expires",
+            "X-Amz-SignedHeaders",
+            "X-Amz-Signature",
+        }
+        if (
+            dest.scheme == "https"
+            and dest.netloc == "storage.googleapis.com"
+            and dest.path == expected
+            and not dest.fragment
+            and required <= signed.keys() <= required | {"response-content-disposition"}
+            and all(len(items) == 1 for items in signed.values())
+        ):
+            return
+        raise ProfileFailure("blocked_destination")
+    if entry.source != "zenodo":
+        raise ProfileFailure("blocked_destination")
     filename = quote(entry.file_name, safe="")
     paths = {
         f"/api/records/{entry.record_id}/files/{filename}/content",
@@ -113,7 +200,12 @@ def verified_stream(response, target, entry, maximum, started, clock):
         raise ProfileFailure("input_limit")
     provider_algo, _, provider_checksum = (entry.provider_checksum or "").partition(":")
     provider_digest = (
-        hashlib.new(provider_algo, usedforsecurity=False) if provider_algo else None
+        hashlib.new(
+            "md5" if provider_algo == "s3-single-part" else provider_algo,
+            usedforsecurity=False,
+        )
+        if provider_algo
+        else None
     )
     sha = hashlib.sha256()
     count = 0
@@ -134,7 +226,15 @@ def verified_stream(response, target, entry, maximum, started, clock):
         or (entry.declared_bytes is not None and entry.declared_bytes != count)
     ):
         raise ProfileFailure("byte_count_mismatch")
-    if provider_digest and provider_digest.hexdigest() != provider_checksum:
+    if (
+        provider_digest
+        and (
+            hashlib.md5(provider_digest.digest(), usedforsecurity=False).hexdigest()
+            if provider_algo == "s3-single-part"
+            else provider_digest.hexdigest()
+        )
+        != provider_checksum
+    ):
         raise ProfileFailure("checksum_mismatch")
     return sha.hexdigest(), count
 
@@ -144,7 +244,7 @@ def download(client, entry, target, maximum, *, clock=time.monotonic, sleep=time
 
     if entry.declared_bytes is not None and entry.declared_bytes > maximum:
         raise ProfileFailure("input_limit")
-    first = f"{ZENODO}/api/records/{entry.record_id}/files/{quote(entry.file_name, safe='')}/content"
+    first = download_location(entry)
     started = clock()
     next_request = started
     try:

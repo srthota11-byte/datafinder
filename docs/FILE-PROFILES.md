@@ -3,8 +3,8 @@
 Use the CLI on the disposable Phase 3A or Phase 3B database. The API provides a
 read-only report view. Raw files and approval evidence stay in local ignored
 storage. Approved acquisitions use provider file IDs scoped to exact
-version-specific records. The initial adapter supports Zenodo. Figshare
-acquisition remains gated.
+version-specific records. See the [cross-repository rehearsal](CROSS-REPOSITORY-COMPARISONS.md)
+for the reviewed UCI and HydroShare file grants, transport checks, and release procedure.
 
 Phase 3B adds an opt-in `--verify-loader` flag to the `file` command. Use
 it with the Phase 3B copy and a manifest entry with a version-specific

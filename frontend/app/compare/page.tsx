@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { comparisonExamples } from "../comparison-examples";
 import { getPortable, repositoryLink, type PortableSide, type Query } from "../catalog";
 import { accessName, bytes, sourceName } from "../labels";
 import { LoaderCard } from "../loader-card";
@@ -65,6 +66,8 @@ function ComparisonTable({records}: {records: PortableSide[]}) {
     {heading: "File profile", fields: [
       ["Scan scope", (side) => <span className="scope-label">{scoped(side)}</span>],
       ["Profiled file", (side) => side.profile.report?.file_name ?? "—"],
+      ["Reviewed named-file license", (side) => side.profile.loader
+        ? <a href={side.profile.loader.license_url}>{side.profile.loader.license_id}</a> : "—"],
       ["File version", (side) => side.profile.report?.source_version ?? (side.profile.report ? side.profile.loader?.version_doi ?? "Unknown" : "—")],
       ["Observed rows", (side) => fileMeasure(side, side.profile.report?.report?.metrics.observed_rows, (n) => observedCount.format(n))],
       ["Profiled file bytes", (side) => fileMeasure(side, side.profile.report?.report?.input_bytes, bytes)],
@@ -115,6 +118,12 @@ export default async function ComparePage({searchParams}: {searchParams: Promise
     left_file: records[0]?.profile.selected_file_id ?? undefined,
     right_file: records[1]?.profile.selected_file_id ?? undefined,
   };
+  const example = selection && comparisonExamples.find(({href}) => {
+    const link = new URLSearchParams(href.split("?")[1]);
+    return ["left", "left_file", "right", "right_file"].every(
+      (key) => selectionParams(selection).get(key) === link.get(key)
+    );
+  });
   const a = records[0]?.profile.report?.report?.metrics;
   const b = records[1]?.profile.report?.report?.metrics;
   const differ = !!a && !!b && (a.scope !== b.scope || a.observed_rows !== b.observed_rows
@@ -126,6 +135,7 @@ export default async function ComparePage({searchParams}: {searchParams: Promise
     <header className="detail-head">
       <h1>Compare datasets</h1>
       <p>Dataset declarations and measured file profiles have separate scopes.</p>
+      {example && <div className="scope-note"><strong>{example.question}</strong><p>{example.note}</p></div>}
     </header>
     {!selection ? <div className="state">
       <h2>Select two distinct catalog records</h2>

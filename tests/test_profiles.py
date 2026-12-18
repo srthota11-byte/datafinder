@@ -340,3 +340,51 @@ def test_failed_worker_can_be_retried_without_exposing_raw_failure(engine, data)
         result = client.get("/v1/datasets/figshare/103/profiles")
         assert result.json()["files"][0]["report"] is None
         assert "raw@" not in result.text and "worker_failed" not in result.text
+
+
+def test_reviewed_hydroshare_file_redirect_is_bound_to_the_exact_published_object():
+    from hashlib import sha256
+
+    from datafinder.profile_acquire import ApprovedFile, download_location, verify_destination
+
+    record = "f" * 32
+    path = "observations/daily.csv"
+    entry = ApprovedFile(
+        approval_id="rainfall",
+        source="hydroshare",
+        record_id=record,
+        revision_sha256="a" * 64,
+        landing_page=f"https://www.hydroshare.org/resource/{record}/",
+        record_doi=f"10.4211/hs.{record}",
+        source_version="2026-12-18",
+        file_id=sha256(path.encode()).hexdigest()[:32],
+        file_name="daily.csv",
+        file_path=path,
+        file_format="csv",
+        declared_bytes=100,
+        declared_type_basis="documented_file_extension",
+        provider_checksum="md5:" + "b" * 32,
+        approved_on=date(2026, 12, 18),
+        permission="CC-BY-4.0",
+        license_url="https://creativecommons.org/licenses/by/4.0/",
+        scope="named_public_file_in_versioned_record",
+        public_access_confirmed=True,
+        personal_or_sensitive_review="cleared_by_public_documentation",
+        approval_note="Public, immutable rainfall measurements.",
+    )
+    verify_destination(entry, download_location(entry))
+    url = (
+        "https://storage.googleapis.com/hydroshare-403701-prod-cloud-native-published/"
+        f"{record}/data/contents/{path}"
+        "?X-Amz-Algorithm=a&X-Amz-Credential=b&X-Amz-Date=c&X-Amz-Expires=10"
+        "&X-Amz-SignedHeaders=d&X-Amz-Signature=e"
+    )
+    verify_destination(entry, url)
+    for invalid in (
+        url.replace("daily.csv", "unreviewed.csv"),
+        url.replace("storage.googleapis.com", "unreviewed.example"),
+        url + "&X-Amz-Signature=extra",
+        url.split("?")[0],
+    ):
+        with pytest.raises(ProfileFailure, match="blocked_destination"):
+            verify_destination(entry, invalid)

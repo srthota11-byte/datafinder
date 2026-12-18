@@ -7,17 +7,17 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from .profile_acquire import ProfileFailure
+from .profile_acquire import ProfileFailure, matches_citation
 from .profile_contract import FileFormat, ParseOptions, ReportModel
 from .profile_runtime import run_staged
 from .schema import ProfileGrant
 
 
 class Attribution(ReportModel):
-    source_landing: str = Field(
-        pattern=r"^https://zenodo[.]org/records/[1-9][0-9]{0,19}$"
-    )
-    version_doi: str = Field(pattern=r"^10[.]5281/zenodo[.][1-9][0-9]{0,19}$")
+    source: Literal["zenodo", "uci", "hydroshare"] = "zenodo"
+    record_id: str | None = None
+    source_landing: str
+    version_doi: str
     attribution: str = Field(min_length=3, max_length=350)
     license_id: Literal["CC-BY-4.0", "CC0-1.0"]
     license_url: Literal[
@@ -30,8 +30,12 @@ class Attribution(ReportModel):
     @model_validator(mode="after")
     def validate_citation(self):
         if (
-            self.version_doi.rsplit(".", 1)[-1]
-            != self.source_landing.rsplit("/", 1)[-1]
+            not matches_citation(
+                self.source,
+                self.record_id or self.source_landing.rsplit("/", 1)[-1],
+                self.source_landing,
+                self.version_doi,
+            )
             or (self.license_id == "CC-BY-4.0")
             != (self.license_url.endswith("/by/4.0/"))
             or "@" in self.attribution
@@ -52,6 +56,8 @@ class LoadingGrant(ReportModel):
 
 def source_attribution(approval):
     return Attribution(
+        source=approval.source,
+        record_id=approval.record_id if approval.source != "zenodo" else None,
         source_landing=approval.landing_page,
         version_doi=approval.record_doi,
         attribution=approval.attribution,

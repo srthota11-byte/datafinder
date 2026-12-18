@@ -11,6 +11,7 @@ from time import monotonic
 
 import httpx
 from pydantic import ValidationError
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from .profile_acquire import (
@@ -72,14 +73,31 @@ def approved_run(args, options, staging):
         raise ProfileFailure("approval_id_unavailable")
     entry = matches[0]
     engine = engine_for()
-    if engine.url.database not in {"datafinder_phase3a", "datafinder_phase3b"}:
+    database = engine.url.database
+    if database not in {
+        "datafinder_phase3a",
+        "datafinder_phase3b",
+        "datafinder_cross_profile",
+    }:
         engine.dispose()
         raise ProfileFailure("disposable_profile_database_required")
     try:
+        if entry.source != "zenodo":
+            if database != "datafinder_cross_profile" or not args.verify_loader:
+                raise ProfileFailure("named_file_requires_verified_disposable_profile")
+            with engine.connect() as connection:
+                local = connection.scalar(
+                    text("""
+                    SELECT inet_server_addr() IS NULL OR
+                           inet_server_addr() IN ('127.0.0.1'::inet, '::1'::inet)
+                """)
+                )
+                if not local:
+                    raise ProfileFailure("disposable_profile_database_required")
         if args.verify_loader:
             from .loading import source_attribution
 
-            if engine.url.database != "datafinder_phase3b":
+            if database not in {"datafinder_phase3b", "datafinder_cross_profile"}:
                 raise ProfileFailure("loader_verification_requires_phase3b")
             source_attribution(entry)
         with engine.connect() as connection:

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from .catalog import DatasetDetail, Source, detail
 from .loading import LoadingGrant, python_loader
 from .profile_contract import FileFormat, ProfileFile, ReportModel
-from .profiles import current_row, profiles_for
+from .profiles import current_row, matches_named_grant, profiles_for
 from .schema import ProfileAttempt, ProfileGrant
 from .source_ids import PATH_ID, valid_id
 
@@ -95,13 +95,9 @@ def selected_records(left, right=None, left_file=None, right_file=None):
 
 def loading_recipe(connection, ref, dataset, profile):
     if (
-        ref.source != "zenodo"
+        ref.source not in {"zenodo", "uci", "hydroshare"}
         or profile.report is None
         or not profile.file_sha256
-        or dataset.file_license_status != "declared"
-        or dataset.access != "open"
-        or not dataset.file_license_evidence
-        or not dataset.file_license_evidence.reviewed_id
     ):
         return None
     current = current_row(connection, ref.source, ref.source_record_id)
@@ -123,13 +119,28 @@ def loading_recipe(connection, ref, dataset, profile):
     except ValidationError:
         return None
     citation = grant.attribution
-    if (
-        grant.checksum_sha256 != profile.file_sha256
-        or citation.license_id != dataset.file_license_evidence.reviewed_id
-        or citation.source_landing != dataset.canonical_url
-        or citation.version_doi != dataset.identifiers.get("doi")
-        or grant.options.mode != profile.report.metrics.scope
-        or grant.options.limits != profile.report.limits
+    if ref.source == "zenodo":
+        if (
+            dataset.file_license_status != "declared"
+            or dataset.access != "open"
+            or not dataset.file_license_evidence
+            or citation.source != "zenodo"
+            or grant.checksum_sha256 != profile.file_sha256
+            or citation.license_id != dataset.file_license_evidence.reviewed_id
+            or citation.source_landing != dataset.canonical_url
+            or citation.version_doi != dataset.identifiers.get("doi")
+            or grant.options.mode != profile.report.metrics.scope
+            or grant.options.limits != profile.report.limits
+        ):
+            return None
+    elif not matches_named_grant(
+        grant,
+        ref.source,
+        ref.source_record_id,
+        dataset.canonical_url,
+        dataset.identifiers.get("doi"),
+        profile.file_sha256,
+        profile.report,
     ):
         return None
     code = python_loader(

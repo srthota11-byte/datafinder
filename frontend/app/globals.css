@@ -381,3 +381,8 @@ summary:focus-visible { outline-offset: 2px; }
 }
 
 .comparison-export-status { flex-basis: 100%; grid-column: 1 / -1; }
+
+
+.comparison-examples { margin-bottom: 1rem; }
+.comparison-examples ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .65rem 1.2rem; }
+.comparison-examples p { margin: .2rem 0 0; color: var(--muted); font-size: var(--text-sm); }

@@ -1,9 +1,11 @@
+import { comparisonExamples } from "./comparison-examples";
+import { selectionFrom, selectionParams } from "./workspace";
 import { CatalogUnavailable } from "./catalog-unavailable";
 import { RecordActions } from "./workspace-client";
 import { Suspense } from "react";
 import Form from "next/form";
 import Link from "next/link";
-import { catalogOverview, first, queryParams, searchCatalog, type Query } from "./catalog";
+import { catalogOverview, first, getPortable, queryParams, searchCatalog, type Query, type Source } from "./catalog";
 import { accessName, bytes, matchName, sourceName, unknownName } from "./labels";
 
 const exampleComparison = "/compare?left=zenodo%3A15388336&right=zenodo%3A8341366&left_file=8f177007-2ebc-4622-a0ca-f5ecd4392018";
@@ -14,6 +16,38 @@ const filterNames = {
   source: "Source", access: "Reported access", license: "File license",
   format: "File format", max_bytes: "Maximum dataset bytes", include_unknown: "Include unknown",
 } as const;
+
+async function FeaturedComparisons({sourceCounts}: {sourceCounts?: Partial<Record<Source, number>>}) {
+  const [zenodo, ...otherExamples] = await Promise.all(
+    [{ href: exampleComparison }, ...comparisonExamples].map(async ({href}) => {
+      const selection = selectionFrom(new URLSearchParams(href.split("?")[1]), true);
+      if (!selection || !selection.right) return false;
+      const refs = [selection.left, selection.right];
+      if (sourceCounts && refs.some(({source}) => !sourceCounts[source])) return false;
+      const example = await getPortable(selectionParams(selection));
+      const files = [selection.left_file, selection.right_file];
+      return example?.records.length === refs.length && example.records.every(({ref, profile}, position) =>
+        ref.source === refs[position].source && ref.source_record_id === refs[position].source_record_id &&
+        profile.status === "completed" && profile.report?.report &&
+        (!files[position] || files[position] === profile.selected_file_id)
+      );
+    })
+  );
+  const available = comparisonExamples.filter((_, index) => otherExamples[index]);
+  return <>
+    {zenodo && <div className="comparison-example">
+      <Link className="secondary" href={exampleComparison}>Try a dataset comparison</Link>
+      <p>See a full CSV scan alongside a Parquet prefix sample.</p>
+    </div>}
+    {available.length > 0 && <section className="sheet read-panel comparison-examples" aria-labelledby="comparison-examples">
+      <h2 id="comparison-examples">Try a cross-repository comparison</h2>
+      <ul>{available.map(({question, note, href}) => <li key={href}>
+        <Link href={href}>{question}</Link>
+        <p>{note}</p>
+      </li>)}</ul>
+    </section>}
+  </>;
+}
 
 function ActiveFilters({params}: {params: URLSearchParams}) {
   const filters = [...params].filter(([key]) => Object.hasOwn(filterNames, key));
@@ -168,10 +202,7 @@ export default async function Home({searchParams}: {searchParams: Promise<Query>
             <button className="primary" type="submit">Search</button>
           </div>
         </div>
-        <div className="comparison-example">
-          <Link className="secondary" href={exampleComparison}>Try a dataset comparison</Link>
-          <p>See a full CSV scan alongside a Parquet prefix sample.</p>
-        </div>
+        <Suspense fallback={null}><FeaturedComparisons sourceCounts={sourceCounts} /></Suspense>
         <aside className="filters" aria-labelledby="filter-title">
           <div className="filter-head"><h2 id="filter-title">Filters</h2><Link href="/">Clear all</Link></div>
           <div className="filter-common">

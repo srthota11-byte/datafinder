@@ -312,31 +312,6 @@ def source_counts(connection):
     return dict(connection.execute(CATALOG_SOURCE_COUNTS).tuples().all())
 
 
-def public_profile_attempts(dataset_id, revision_id):
-    # Both readers use the latest attempt per file, preferring the current revision.
-    return f"""
-        SELECT DISTINCT ON (p.file_id) p.file_id, p.file_name, p.file_format,
-            p.source_version, p.file_sha256, p.status, p.revision_id,
-            p.started_at, p.finished_at, p.report
-        FROM profile_attempts p JOIN revisions r ON r.id = p.revision_id
-        WHERE r.dataset_id = {dataset_id}
-        ORDER BY p.file_id, (p.revision_id = {revision_id}) DESC, r.ordinal DESC,
-                 p.started_at DESC, p.id DESC
-        LIMIT 12
-    """
-
-
-PROFILE_AVAILABILITY = f"""
-    , CASE WHEN paged.id IS NOT NULL THEN
-        paged.license_status = 'declared' AND paged.canonical->>'access' = 'open'
-        AND EXISTS (
-            SELECT 1 FROM ({public_profile_attempts("(SELECT dataset_id FROM revisions WHERE id = paged.id)", "paged.id")}) attempt
-            WHERE attempt.revision_id = paged.id AND attempt.status = 'completed'
-        )
-    END AS profile_available
-"""
-
-
 def search_statement(
     params,
     *,
@@ -344,7 +319,6 @@ def search_statement(
     encoder=None,
     candidate_depth=None,
     rrf_k=None,
-    include_profile_availability=False,
 ):
     predicate, score, matches, query = ranking(params)
     binds = {
@@ -415,7 +389,6 @@ def search_statement(
     current = CURRENT.replace(
         "WHERE NOT EXISTS", candidate_join + " WHERE NOT EXISTS", 1
     )
-    profile = PROFILE_AVAILABILITY if include_profile_availability else ""
     sql = f"""
         WITH candidates AS (
             SELECT d.source, d.source_id, r.id, r.canonical,
@@ -437,7 +410,7 @@ def search_statement(
         ){pool}, paged AS (
             SELECT * FROM {result_set} ORDER BY {order} LIMIT :page_size OFFSET :offset
         )
-        SELECT paged.*, totals.total {profile} FROM (SELECT count(*) AS total FROM {result_set}) totals
+        SELECT paged.*, totals.total FROM (SELECT count(*) AS total FROM {result_set}) totals
         LEFT JOIN paged ON true ORDER BY {order}
     """
     # SQLAlchemy accepts extra binds, but avoid them to keep driver calls auditable.
@@ -594,9 +567,17 @@ def search(
         encoder=encoder,
         candidate_depth=candidate_depth,
         rrf_k=rrf_k,
-        include_profile_availability=include_profile_availability,
     )
     rows = connection.execute(statement, binds).mappings().all()
+    available = None
+    if include_profile_availability:
+        from .profiles import profiles_by_revision
+
+        profiles = profiles_by_revision(connection, {row.id: row for row in rows if row.id is not None})
+        available = {
+            revision for revision, files in profiles.items()
+            if any(file.status == "completed" and file.report for file in files)
+        }
     return SearchPage(
         items=[
             SearchHit(
@@ -604,7 +585,7 @@ def search(
                     row.source, row.source_id, row.canonical, row.license_status
                 ).model_dump(),
                 record_kind=record_kind(row.canonical),
-                profile_available=row.get("profile_available"),
+                profile_available=row.id in available if available is not None else None,
                 score=row.score,
                 match_fields=row.match_fields,
                 unknown_filters=row.unknown_filters,
