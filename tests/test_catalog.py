@@ -150,6 +150,10 @@ def test_eligibility_is_consistent_and_response_is_allowlisted(client, engine):
     assert client.get("/v1/datasets/other/102").status_code == 422
     assert client.get("/v1/datasets/zenodo/123").status_code == 404
     assert ids(get_page(client, q="102")) == []
+    counts = client.get("/v1/capabilities").json()["source_counts"]
+    assert counts == {"figshare": 4, "zenodo": 1}
+    assert sum(counts.values()) == get_page(client)["total"]
+    assert get_page(client, source="openml")["total"] == 0
     hit = get_page(client, q="103")["items"][0]
     payload = client.get("/v1/datasets/figshare/103").json()
     assert set(payload) == {
@@ -192,6 +196,8 @@ def test_eligibility_is_consistent_and_response_is_allowlisted(client, engine):
         "score",
         "match_fields",
         "unknown_filters",
+        "record_kind",
+        "profile_available",
     }
     assert set(payload["files"][0]) == {
         "name",

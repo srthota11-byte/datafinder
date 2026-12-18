@@ -259,6 +259,12 @@ def test_interruption_replay_stale_and_api_redaction(engine, data):
         raise KeyboardInterrupt
 
     endpoint = "/v1/datasets/figshare/103/profiles"
+
+    def search_has_profile(client):
+        response = client.get("/v1/datasets", params={"q": "103", "source": "figshare"})
+        assert response.status_code == 200
+        return response.json()["items"][0]["profile_available"]
+
     with file_writer(engine, record.revision_id, identity["file_id"]) as session:
         attempt, replayed = execute(
             session, identity, key, ParseOptions(), data, runner=interrupt
@@ -267,6 +273,7 @@ def test_interruption_replay_stale_and_api_redaction(engine, data):
             attempt.status == "interrupted" and not replayed and attempt.report is None
         )
     with TestClient(api.create_app(engine)) as client:
+        assert search_has_profile(client) is False
         assert client.get(endpoint).json()["files"][0]["status"] == "interrupted"
         assert client.get("/v1/datasets/figshare/101/profiles").json() == {"files": []}
     with file_writer(engine, record.revision_id, identity["file_id"]) as session:
@@ -283,6 +290,7 @@ def test_interruption_replay_stale_and_api_redaction(engine, data):
         session.commit()
         assert len(session.scalars(select(ProfileAttempt)).all()) == 1
     with TestClient(api.create_app(engine)) as client:
+        assert search_has_profile(client) is True
         result = client.get(endpoint)
         assert (
             result.status_code == 200
@@ -299,6 +307,7 @@ def test_interruption_replay_stale_and_api_redaction(engine, data):
                 {},
                 hashlib.sha256(json.dumps(canonical).encode()).hexdigest(),
             )
+        assert search_has_profile(client) is False
         history = client.get(endpoint).json()["files"][0]
         assert history["status"] == "stale" and history["report"] is None
 

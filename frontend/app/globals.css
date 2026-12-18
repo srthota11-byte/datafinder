@@ -254,6 +254,12 @@ summary:focus-visible { outline-offset: 2px; }
 .search-controls { display: flex; gap: .5rem; width: min(100%, 52rem); }
 .search-controls input { border: 1px solid var(--input-edge); padding: .5rem .75rem; min-height: 44px; font-size: 1rem; }
 .search-controls button { min-height: 44px; }
+.comparison-example { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .8rem; margin: -.3rem 0 1rem; }
+.comparison-example a { display: inline-flex; align-items: center; min-height: 44px; }
+.comparison-example p { color: var(--muted); font-size: var(--text-sm); }
+.catalog-screen .record-meta .record-kind { font-weight: 650; color: var(--ink); }
+.catalog-screen .record-meta .record-profile { font-weight: 650; color: var(--ink); }
+
 .catalog-screen .filters { background: var(--panel); padding: .65rem 1rem; gap: .15rem .75rem; grid-template-columns: minmax(0, 1fr) auto; }
 .catalog-screen .filter-head { padding: 0; border: 0; grid-column: 1 / -1; }
 .filter-common { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem .85rem; grid-column: 1 / -1; }

@@ -1,14 +1,14 @@
 # DataFinder
 
-Search and compare public research datasets from Zenodo and Figshare. DataFinder shows where metadata came from, records file licensing evidence, and helps you export a reproducible comparison.
+[Open the public catalog](https://datafinder-eight.vercel.app) · [Try the CSV and Parquet comparison](https://datafinder-eight.vercel.app/compare?left=zenodo%3A15388336&right=zenodo%3A8341366&left_file=8f177007-2ebc-4622-a0ca-f5ecd4392018)
 
-[Watch the captioned walkthrough](https://github.com/srthota11-byte/datafinder/releases/tag/v0.1.0-preview) · [Run the local demo](#run-the-local-demo) · [Release and data terms](docs/RELEASE.md)
+Find a public research dataset by topic, DOI, or record ID. Check its source, file license, and measured profile when available. Save records in your browser, compare two side by side, and export the comparison as JSON. The example pairs a full CSV scan with a sample from the beginning of a Parquet file.
 
-- Search by keyword and filter by source and declared file license.
-- Save datasets to browser-local collections and compare two records side by side.
-- Review CSV and Parquet profiles with explicit scan scope. Export comparison JSON and copy loading code for verified files.
+The public catalog showed **75 records from six sources** on December 18, 2026. The homepage shows the active catalog count. The [local expansion](docs/CATALOG-EXPANSION-REPORT.md) documents a separate 2,022-record catalog, and the quick start below uses six fictional records.
 
-The recorded preview uses four reviewed records. Full-text search is the default. Semantic and hybrid retrieval remain experimental pending human relevance evaluation. DataFinder code and documentation use the [MIT License](LICENSE). Dataset files, models, and dependencies have their own terms.
+[Benchmarks](https://datafinder-eight.vercel.app/benchmarks) reports local retrieval measurements on the frozen **Phase 2B 1,021-record corpus** and HTTP measurements on the **Phase 4A 1,022-record product snapshot**. Human relevance judging is pending. Full-text search is the default. [Evaluation protocol](docs/EVALUATION.md)
+
+[Captioned walkthrough](https://github.com/srthota11-byte/datafinder/releases/tag/v0.1.0-preview) · [Release and data terms](docs/RELEASE.md) · [MIT License](LICENSE)
 
 ## Run the local demo
 

@@ -3,8 +3,12 @@ import { RecordActions } from "./workspace-client";
 import { Suspense } from "react";
 import Form from "next/form";
 import Link from "next/link";
-import { experimentalRankers, first, queryParams, searchCatalog, type Query } from "./catalog";
+import { catalogOverview, first, queryParams, searchCatalog, type Query } from "./catalog";
 import { accessName, bytes, matchName, sourceName, unknownName } from "./labels";
+
+const exampleComparison = "/compare?left=zenodo%3A15388336&right=zenodo%3A8341366&left_file=8f177007-2ebc-4622-a0ca-f5ecd4392018";
+const recordKindLabel = { dataset: "Dataset", indicator: "Indicator", collection: "Collection" };
+const countFormat = new Intl.NumberFormat("en-US");
 
 const filterNames = {
   source: "Source", access: "Reported access", license: "File license",
@@ -43,7 +47,7 @@ function ResultLoading() {
   return <div className="state search-loading" role="status">Searching the catalog…<div aria-hidden="true" /><div aria-hidden="true" /></div>;
 }
 
-async function Results({params}: {params: URLSearchParams}) {
+async function Results({params, emptySources}: {params: URLSearchParams; emptySources: string[]}) {
   let result;
   try {
     result = await searchCatalog(params);
@@ -74,6 +78,11 @@ async function Results({params}: {params: URLSearchParams}) {
   for (const [filter, field] of [["access", "access"], ["license", "license"], ["format", "format"], ["max_bytes", "size"]]) {
     if (params.has(filter) && !params.getAll("include_unknown").includes(field)) recovery.append("include_unknown", field);
   }
+  const allSelectedSourcesEmpty = emptySources.length > 0 &&
+    params.getAll("source").every((source) => emptySources.includes(source));
+  const withoutSource = new URLSearchParams(params);
+  withoutSource.delete("source");
+  withoutSource.delete("page");
   const canIncludeUnknown = recovery.toString() !== params.toString();
   recovery.delete("page");
   return <section aria-labelledby="result-title">
@@ -88,6 +97,11 @@ async function Results({params}: {params: URLSearchParams}) {
           <h3><Link href={`/datasets/${item.source}/${item.source_record_id}?${params}`}>{item.title}</Link></h3>
           <div className="record-meta">
             <span className="source">{sourceName[item.source]}</span>
+            {item.record_kind && <span className="record-kind">{recordKindLabel[item.record_kind]}</span>}
+            <span className={item.profile_available ? "record-profile" : undefined}>
+              {item.profile_available === true ? "Profile available"
+                : item.profile_available === false ? "No profile" : "Profile availability unknown"}
+            </span>
             <span className="figures">{item.source_record_id}</span>
             {item.published && <span>{item.published.value.split("T")[0]}</span>}
           </div>
@@ -108,7 +122,10 @@ async function Results({params}: {params: URLSearchParams}) {
       </li>)}
     </ul> : <div className="state">
       <h3>{result.total ? "No datasets on this page" : "No datasets found"}</h3>
-      {canIncludeUnknown && !result.total
+      {allSelectedSourcesEmpty && !result.total
+        ? <><p>{emptySources.map((source) => sourceName[source as keyof typeof sourceName]).join(", ")} {emptySources.length === 1 ? "has" : "have"} no published records in this catalog.</p>
+          <Link href={withoutSource.size ? `/?${withoutSource}` : "/"}>Search all sources</Link></>
+        : canIncludeUnknown && !result.total
         ? <><p>Strict filters exclude records with unknown evidence. Include those records to broaden this search.</p>
           <Link href={`/?${recovery}`}>Include records with unknown evidence</Link></>
         : <p>Try a broader topic, search by DOI or record ID, or clear a filter.</p>}
@@ -125,12 +142,23 @@ async function Results({params}: {params: URLSearchParams}) {
 export default async function Home({searchParams}: {searchParams: Promise<Query>}) {
   const values = await searchParams;
   const params = queryParams(values);
-  const experimental = await experimentalRankers();
+  const {experimental_rankers: experimental, source_counts: sourceCounts} = await catalogOverview();
+  const selectedSources = new Set(params.getAll("source"));
+  const sources = Object.entries(sourceName).map(([source, label]) => ({
+    source,
+    label,
+    published: sourceCounts ? (sourceCounts[source as keyof typeof sourceName] ?? 0) > 0 : null,
+  }));
+  const activeSourceCount = sources.filter(({published}) => published === true).length;
+  const total = sourceCounts ? Object.values(sourceCounts).reduce((sum, count) => sum + count, 0) : null;
+  const emptySources = sources.filter(({source, published}) => published === false && selectedSources.has(source))
+    .map(({source}) => source);
   return (
     <main id="main" className="frame catalog-screen">
       <section className="intro" aria-labelledby="headline">
         <h1 id="headline">Find a public dataset</h1>
-        <p>Search seven public catalogs by topic, DOI, or record ID.</p>
+        <p>{total === null ? "Search public records by topic, DOI, or record ID."
+          : `${countFormat.format(total)} public ${total === 1 ? "record" : "records"} from ${activeSourceCount} ${activeSourceCount === 1 ? "source" : "sources"}. Search by topic, DOI, or record ID.`}</p>
       </section>
       <Form key={params.toString()} action="/" className="catalog-grid">
         <div className="search-row">
@@ -140,12 +168,17 @@ export default async function Home({searchParams}: {searchParams: Promise<Query>
             <button className="primary" type="submit">Search</button>
           </div>
         </div>
+        <div className="comparison-example">
+          <Link className="secondary" href={exampleComparison}>Try a dataset comparison</Link>
+          <p>See a full CSV scan alongside a Parquet prefix sample.</p>
+        </div>
         <aside className="filters" aria-labelledby="filter-title">
           <div className="filter-head"><h2 id="filter-title">Filters</h2><Link href="/">Clear all</Link></div>
           <div className="filter-common">
             <label className="field">Source<select name="source" defaultValue={first(values, "source")}>
               <option value="">All sources</option>
-              {Object.entries(sourceName).map(([source, label]) => <option key={source} value={source}>{label}</option>)}
+              {sources.filter(({source, published}) => published !== false || selectedSources.has(source))
+                .map(({source, label, published}) => <option key={source} value={source}>{label}{published === false ? " (0 published)" : ""}</option>)}
             </select></label>
             <div className="filter-field">
               <label className="field"><span className="filter-long">Source-reported file access</span><span className="filter-short">File access</span><select aria-label="Source-reported file access" name="access" defaultValue={first(values, "access")}>
@@ -193,7 +226,7 @@ export default async function Home({searchParams}: {searchParams: Promise<Query>
             </select></label>
             <button className="sort-apply" type="submit">Update</button>
           </div>
-          <Suspense key={params.toString()} fallback={<ResultLoading />}><Results params={params} /></Suspense>
+          <Suspense key={params.toString()} fallback={<ResultLoading />}><Results params={params} emptySources={emptySources} /></Suspense>
         </div>
       </Form>
     </main>

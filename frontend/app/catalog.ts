@@ -22,6 +22,8 @@ export interface Dataset {
 }
 
 export interface SearchHit extends Dataset {
+  record_kind?: "dataset" | "indicator" | "collection";
+  profile_available?: boolean | null;
   score: number | null;
   match_fields: string[];
   unknown_filters: string[];
@@ -131,15 +133,19 @@ export function repositoryLink(dataset: Dataset) {
   }
 }
 
-export async function experimentalRankers(): Promise<string[]> {
+interface CatalogOverview {
+  experimental_rankers: string[];
+  source_counts?: Partial<Record<Source, number>>;
+}
+
+export async function catalogOverview(): Promise<CatalogOverview> {
   try {
     const response = await request("/v1/capabilities");
-    if (!response.ok) return [];
-    const result: { experimental_rankers: string[] } = await response.json();
-    return result.experimental_rankers;
+    if (response.ok) return await response.json();
   } catch {
-    return [];
+    // Search manages its own request and displays its existing retry state.
   }
+  return { experimental_rankers: [] };
 }
 
 export interface ProfileColumn {

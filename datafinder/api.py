@@ -1,7 +1,7 @@
 """Local read-only FastAPI catalog."""
 
-from contextlib import ExitStack, asynccontextmanager
 import os
+from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path as FilePath
 from tempfile import NamedTemporaryFile
 from typing import Annotated
@@ -12,12 +12,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import catalog
-from .source_ids import PATH_ID, valid_id
-from .schema import engine_for
-from .profiles import profiles_for
+from .encoder import DEFAULT_PATH, MiniLM
 from .portability import PortableExport, SelectionError, create_export, selected_records
 from .profile_contract import ProfileList
-from .encoder import DEFAULT_PATH, MiniLM
+from .profiles import profiles_for
+from .schema import engine_for
+from .source_ids import PATH_ID, valid_id
 
 
 def create_app(engine=None, *, encoder=None):
@@ -67,11 +67,16 @@ def create_app(engine=None, *, encoder=None):
     @app.get("/v1/capabilities")
     def capabilities(request: Request):
         active = request.app.state.encoder
-        enabled = False
-        if active is not None:
-            with request.app.state.engine.connect() as connection:
-                enabled = bool(catalog.vectors_available(connection, active))
-        return {"experimental_rankers": ["semantic", "hybrid"] if enabled else []}
+        with request.app.state.engine.connect() as connection:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            counts = catalog.source_counts(connection)
+            enabled = active is not None and catalog.vectors_available(
+                connection, active
+            )
+        return {
+            "experimental_rankers": ["semantic", "hybrid"] if enabled else [],
+            "source_counts": counts,
+        }
 
     @app.get("/v1/datasets", response_model=catalog.SearchPage)
     def find(request: Request, params: Annotated[catalog.SearchParams, Query()]):
@@ -79,7 +84,10 @@ def create_app(engine=None, *, encoder=None):
             connection.execute(text("SET TRANSACTION READ ONLY"))
             try:
                 return catalog.search(
-                    connection, params, encoder=request.app.state.encoder
+                    connection,
+                    params,
+                    encoder=request.app.state.encoder,
+                    include_profile_availability=True,
                 )
             except catalog.ExperimentalUnavailable as exc:
                 raise HTTPException(503, str(exc)) from None

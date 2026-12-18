@@ -20,7 +20,7 @@ export default function RootLayout({children}: Readonly<{children: React.ReactNo
           </div>
         </header>
         {children}
-        <footer className="frame site-foot">Public research metadata from Zenodo and Figshare</footer>
+        <footer className="frame site-foot">Public research metadata with links to the original sources</footer>
       </body>
     </html>
   );

@@ -1,31 +1,23 @@
 """Operator-only persistence and read-only public profile projection."""
 
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from .catalog import DETAIL, reviewed_license
+from .catalog import DETAIL, public_profile_attempts, reviewed_license
 from .profile_acquire import ProfileFailure
-from .profile_contract import CompletedProfile, PARSER_RECIPE, ProfileFile, ProfileList
+from .profile_contract import PARSER_RECIPE, CompletedProfile, ProfileFile, ProfileList
 from .profile_runtime import parse_staged
 from .schema import ProfileAttempt, Revision
 
-PUBLIC_ATTEMPTS = text("""
-    SELECT DISTINCT ON (p.file_id) p.file_id, p.file_name, p.file_format, p.source_version,
-        p.file_sha256, p.status, p.revision_id, p.started_at, p.finished_at, p.report
-    FROM profile_attempts p JOIN revisions r ON r.id = p.revision_id
-    WHERE r.dataset_id = :dataset_id
-    ORDER BY p.file_id, (p.revision_id = :revision_id) DESC, r.ordinal DESC,
-             p.started_at DESC, p.id DESC
-    LIMIT 12
-""")
+PUBLIC_ATTEMPTS = text(public_profile_attempts(":dataset_id", ":revision_id"))
 
 
 def now():
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def current_row(connection, source, record_id):
