@@ -166,7 +166,7 @@ def main():
     args = parser.parse_args()
     manifest = read_local(args.manifest)
     engine = engine_for()
-    if engine.url.database != "datafinder_cross_release":
+    if engine.url.database not in {"datafinder_cross_release", "datafinder_rc_staged"}:
         raise ValueError("requires_disposable_release_database")
     with Session(engine) as session, session.begin():
         if not session.scalar(

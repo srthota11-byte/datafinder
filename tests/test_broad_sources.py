@@ -143,3 +143,143 @@ def test_dataset_licence_evidence_preserves_conflicts_and_conditional_terms():
         )
         is None
     )
+
+
+@pytest.mark.parametrize("source", ["uci", "hydroshare"])
+def test_named_grant_profile_badge_matches_detail_and_comparison(
+    engine, tmp_path, source
+):
+    from datetime import UTC, datetime
+    from hashlib import sha256
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import Session
+
+    from datafinder.api import create_app
+    from datafinder.broad_sources import reviewed_record
+    from datafinder.ingest import save_record
+    from datafinder.loading import Attribution, LoadingGrant
+    from datafinder.profile_contract import ParseOptions
+    from datafinder.profile_runtime import parse_staged
+    from datafinder.schema import ProfileAttempt, ProfileGrant
+
+    id = "101" if source == "uci" else "a" * 32
+    if source == "uci":
+        candidate = review(id)
+    else:
+        identifier = f"10.4211/hs.{id}"
+        candidate = discovered(
+            source,
+            {
+                "attributes": {
+                    "doi": identifier,
+                    "state": "findable",
+                    "url": landing_url(source, id),
+                    "publisher": "HydroShare",
+                    "titles": [{"title": "Metadata test record"}],
+                    "creators": [{"name": "Example Author"}],
+                    "publicationYear": 2024,
+                }
+            },
+            "https://api.datacite.org/dois",
+        )
+        candidate["review"] = {
+            "result": "page_opened",
+            "status": 200,
+            "title_match": True,
+            "final_url": candidate["url"],
+        }
+    _, canonical, evidence, revision_hash = reviewed_record(source, candidate)
+    path = tmp_path / "sample.csv"
+    path.write_bytes(b"rainfall\n0\n2\n")
+    checksum = sha256(path.read_bytes()).hexdigest()
+    options = ParseOptions()
+    report = parse_staged(path, "csv", options)
+    now = datetime.now(UTC)
+    file_id = "reviewed-csv"
+    with Session(engine) as session, session.begin():
+        revision = save_record(session, canonical, evidence, revision_hash)
+        attempt = ProfileAttempt(
+            revision_id=revision,
+            file_id=file_id,
+            file_name=path.name,
+            file_format="csv",
+            source_version="v1",
+            configuration_hash="a" * 64,
+            input_key=checksum,
+            file_sha256=checksum,
+            status="completed",
+            started_at=now,
+            finished_at=now,
+            report=report.model_dump(mode="json"),
+        )
+        session.add(attempt)
+        session.flush()
+        attempt_id = attempt.id
+
+    grant = LoadingGrant(
+        attribution=Attribution(
+            source=source,
+            record_id=id,
+            source_landing=canonical["canonical_url"],
+            version_doi=canonical["identifiers"]["doi"],
+            attribution="Example Author",
+            license_id="CC-BY-4.0",
+            license_url="https://creativecommons.org/licenses/by/4.0/",
+            scope="named_public_file_in_versioned_record",
+            approved_on=now.date(),
+        ),
+        options=options,
+        checksum_sha256=checksum,
+        verification="bounded_worker",
+    )
+    with TestClient(create_app(engine)) as client:
+
+        def verify(available, status):
+            search = client.get("/v1/datasets", params={"source": source}).json()[
+                "items"
+            ][0]
+            detail = client.get(f"/v1/datasets/{source}/{id}/profiles").json()["files"][
+                0
+            ]
+            comparison = client.get(
+                "/v1/portability",
+                params={
+                    "left": f"{source}:{id}",
+                    "left_file": file_id,
+                    "right": "zenodo:755",
+                },
+            ).json()["records"][0]
+            assert search["profile_available"] is available
+            assert (
+                search["access"] == "unknown"
+                and search["file_license_evidence"] is None
+            )
+            assert detail["status"] == comparison["profile"]["status"] == status
+            assert (
+                bool(detail["report"])
+                == bool(comparison["profile"]["loader"])
+                == available
+            )
+
+        verify(False, "stale")
+        with Session(engine) as session, session.begin():
+            session.add(
+                ProfileGrant(
+                    attempt_id=attempt_id, attestation=grant.model_dump(mode="json")
+                )
+            )
+        verify(True, "completed")
+        with Session(engine) as session, session.begin():
+            stored = session.get(ProfileGrant, attempt_id)
+            stored.attestation = grant.model_copy(
+                update={"checksum_sha256": "b" * 64}
+            ).model_dump(mode="json")
+        verify(False, "stale")
+        with Session(engine) as session, session.begin():
+            stored = session.get(ProfileGrant, attempt_id)
+            stored.attestation = grant.model_dump(mode="json")
+            save_record(
+                session, {**canonical, "title": "New revision"}, evidence, "d" * 64
+            )
+        verify(False, "stale")

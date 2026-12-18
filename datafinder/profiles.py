@@ -224,10 +224,17 @@ def project_profile(row, current):
     revision = data.pop("current_revision")
     source = current.source
     named_file = source in {"uci", "hydroshare"}
-    eligible = current.license_status == "declared" and current.canonical.get("access") == "open"
+    eligible = (
+        current.license_status == "declared"
+        and current.canonical.get("access") == "open"
+    )
     if named_file:
         eligible = False
-        if attestation and row.report and can_use_named_file(current.canonical, current.license_status):
+        if (
+            attestation
+            and row.report
+            and can_use_named_file(current.canonical, current.license_status)
+        ):
             from .loading import LoadingGrant
 
             try:
@@ -237,10 +244,17 @@ def project_profile(row, current):
                 pass
             else:
                 eligible = matches_named_grant(
-                    grant, source, current.source_id, current.canonical["canonical_url"],
-                    current.canonical["identifiers"].get("doi"), row.file_sha256, report,
+                    grant,
+                    source,
+                    current.source_id,
+                    current.canonical["canonical_url"],
+                    current.canonical["identifiers"].get("doi"),
+                    row.file_sha256,
+                    report,
                 )
-    if row.revision_id != revision or (not eligible and (row.status == "completed" or not named_file)):
+    if row.revision_id != revision or (
+        not eligible and (row.status == "completed" or not named_file)
+    ):
         data["status"], data["report"] = "stale", None
     elif row.status != "completed":
         data["report"] = None
@@ -251,7 +265,9 @@ def profiles_by_revision(connection, revisions):
     """Read the latest public attempt per file and apply the same gate to every surface."""
     files = {revision: [] for revision in revisions}
     if revisions:
-        rows = connection.execute(PUBLIC_ATTEMPTS, {"revision_ids": list(revisions)}).mappings()
+        rows = connection.execute(
+            PUBLIC_ATTEMPTS, {"revision_ids": list(revisions)}
+        ).mappings()
         for row in rows:
             revision = row.current_revision
             files[revision].append(project_profile(row, revisions[revision]))
@@ -263,4 +279,6 @@ def profiles_for(connection, source, record_id):
     if current is None:
         return None
     revision = current.revision_id
-    return ProfileList(files=profiles_by_revision(connection, {revision: current})[revision])
+    return ProfileList(
+        files=profiles_by_revision(connection, {revision: current})[revision]
+    )

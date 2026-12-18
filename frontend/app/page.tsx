@@ -1,5 +1,5 @@
 import { comparisonExamples } from "./comparison-examples";
-import { selectionFrom, selectionParams } from "./workspace";
+import { parseRef, refKey, selectionFrom, selectionParams } from "./workspace";
 import { CatalogUnavailable } from "./catalog-unavailable";
 import { RecordActions } from "./workspace-client";
 import { Suspense } from "react";
@@ -22,12 +22,15 @@ async function FeaturedComparisons({sourceCounts}: {sourceCounts?: Partial<Recor
     [{ href: exampleComparison }, ...comparisonExamples].map(async ({href}) => {
       const selection = selectionFrom(new URLSearchParams(href.split("?")[1]), true);
       if (!selection || !selection.right) return false;
-      const refs = [selection.left, selection.right];
+      const left = parseRef(selection.left);
+      const right = parseRef(selection.right);
+      if (!left || !right) return false;
+      const refs = [left, right];
       if (sourceCounts && refs.some(({source}) => !sourceCounts[source])) return false;
       const example = await getPortable(selectionParams(selection));
       const files = [selection.left_file, selection.right_file];
       return example?.records.length === refs.length && example.records.every(({ref, profile}, position) =>
-        ref.source === refs[position].source && ref.source_record_id === refs[position].source_record_id &&
+        refKey(ref) === refKey(refs[position]) &&
         profile.status === "completed" && profile.report?.report &&
         (!files[position] || files[position] === profile.selected_file_id)
       );
@@ -134,7 +137,7 @@ async function Results({params, emptySources}: {params: URLSearchParams; emptySo
             {item.record_kind && <span className="record-kind">{recordKindLabel[item.record_kind]}</span>}
             <span className={item.profile_available ? "record-profile" : undefined}>
               {item.profile_available === true ? "Profile available"
-                : item.profile_available === false ? "No profile" : "Profile availability unknown"}
+                : item.profile_available === false ? "No current profile" : "Profile availability unknown"}
             </span>
             <span className="figures">{item.source_record_id}</span>
             {item.published && <span>{item.published.value.split("T")[0]}</span>}
