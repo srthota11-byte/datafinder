@@ -49,7 +49,7 @@ for (const width of [1440, 390]) {
       await page.goto(`/?source=${provider}`);
       const record = page.locator(".record").first();
       await expect(record.getByText(kind, { exact: true })).toBeVisible();
-      await expect(record.getByText("No profile", { exact: true })).toBeVisible();
+      await expect(record.getByText("No current profile", { exact: true })).toBeVisible();
       await expect(record.getByText("Unknown", { exact: true }).first()).toBeVisible();
     }
   });

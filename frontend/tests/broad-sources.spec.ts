@@ -19,7 +19,9 @@ for (const [source, label, host] of sources) {
     await page.getByRole("combobox", { name: "Source", exact: true }).selectOption(source);
     await page.getByRole("button", { name: "Apply filters" }).click();
     await expect(page).toHaveURL(new RegExp(`source=${source}`));
-    const first = page.locator(".record").first();
+    const first = page.locator(".record:visible").filter({
+      has: page.getByText("No current profile", { exact: true }),
+    }).first();
     await expect(first.getByText(label, { exact: true })).toBeVisible();
     await first.getByRole("heading").getByRole("link").click();
     await expect(page).toHaveURL(new RegExp(`/datasets/${source}/`));
